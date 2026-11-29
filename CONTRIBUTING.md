@@ -71,6 +71,8 @@ Thank you for your interest in contributing to OpenLLM Web App! This guide will 
    pnpm preview
    ```
 
+   Every pull request also gets a Vercel preview deployment. Check the link that Vercel posts on the PR.
+
 4. **Commit Your Changes**
 
    ```bash

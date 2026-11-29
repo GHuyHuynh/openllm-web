@@ -34,8 +34,7 @@ bun.lockb
 .env.development
 .env.production
 
-# Build output
-openllm
+.vercel
 
 # Claude Code
 CLAUDE.md
