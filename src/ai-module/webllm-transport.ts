@@ -1,0 +1,101 @@
+import type { UIMessage } from '@ai-sdk/react';
+import type {
+  UIMessageChunk,
+  ChatRequestOptions,
+  ChatTransport,
+} from 'ai-latest';
+import { ChatSDKError } from '@/lib/errors';
+import { getEngine, hasWebGPU } from './webllm-engine';
+
+type StreamingCallbacks = {
+  onStreamingUpdate?: (messageId: string, content: string) => void;
+  onStreamingEnd?: () => void;
+};
+
+export class WebLLMChatTransport implements ChatTransport<UIMessage> {
+  private model: string | undefined;
+  private callbacks: StreamingCallbacks;
+
+  constructor(options: { model?: string } & StreamingCallbacks = {}) {
+    this.model = options.model;
+    this.callbacks = options;
+  }
+
+  async sendMessages(
+    options: {
+      trigger: 'submit-message' | 'regenerate-message';
+      chatId: string;
+      messageId: string | undefined;
+      messages: UIMessage[];
+      abortSignal: AbortSignal | undefined;
+    } & ChatRequestOptions
+  ): Promise<ReadableStream<UIMessageChunk>> {
+    if (!(await hasWebGPU())) {
+      throw new ChatSDKError('bad_request:model', 'WebGPU is not available');
+    }
+
+    const engine = await getEngine(this.model);
+    const messages = options.messages.map(m => ({
+      role: m.role,
+      content: m.parts
+        .filter(p => p.type === 'text')
+        .map(p => p.text)
+        .join(''),
+    }));
+
+    const chunks = await engine.chat.completions.create({
+      messages: messages as never,
+      stream: true,
+      ...(options.body as object),
+    });
+
+    const id = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
+    const { onStreamingUpdate, onStreamingEnd } = this.callbacks;
+    const signal = options.abortSignal;
+
+    return new ReadableStream<UIMessageChunk>({
+      async start(controller) {
+        const onAbort = () => engine.interruptGenerate();
+        signal?.addEventListener('abort', onAbort);
+        let started = false;
+        let text = '';
+        try {
+          for await (const chunk of chunks) {
+            for (const choice of chunk.choices) {
+              const delta = choice.delta.content;
+              if (!delta) continue;
+              if (!started) {
+                controller.enqueue({ type: 'text-start', id });
+                started = true;
+              }
+              text += delta;
+              onStreamingUpdate?.(id, text);
+              controller.enqueue({
+                type: 'text-delta',
+                id,
+                textDelta: delta,
+              } as unknown as UIMessageChunk);
+            }
+          }
+          if (started) controller.enqueue({ type: 'text-end', id });
+        } catch (error) {
+          controller.enqueue({
+            type: 'error',
+            errorText: (error as Error).message,
+          });
+        } finally {
+          signal?.removeEventListener('abort', onAbort);
+          onStreamingEnd?.();
+          controller.close();
+        }
+      },
+      cancel() {
+        engine.interruptGenerate();
+      },
+    });
+  }
+
+  async reconnectToStream(): Promise<ReadableStream<UIMessageChunk> | null> {
+    return null;
+  }
+}

@@ -29,9 +29,6 @@ export function NavigationMenu() {
         <DropdownMenuItem onClick={() => navigate('/about')}>
           About
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => navigate('/developer')}>
-          Developer API
-        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
