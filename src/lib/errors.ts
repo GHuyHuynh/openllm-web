@@ -109,6 +109,9 @@ export function getMessageByErrorCode(errorCode: ErrorCode): string {
     case 'bad_request:document':
       return 'The request to create or update the document was invalid. Please check your input and try again.';
 
+    case 'bad_request:model':
+      return 'Your browser does not support WebGPU, which is needed to run the model on your device. Try a recent version of Chrome, Edge, or Safari.';
+
     case 'not_found:model':
       return 'The AI model you are trying to use does not exist. Please try selecting a different model.';
     case 'not_found:api':

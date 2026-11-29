@@ -103,7 +103,7 @@ src/
 ├── pages/             # Page-level components
 ├── hooks/             # Custom React hooks
 ├── lib/               # Utilities, types, database
-├── ai-module/         # VLLM transport and AI integration
+├── ai-module/         # WebLLM engine, transport and worker
 ├── actions/           # Data fetching utilities
 └── constants/         # App configuration
 ```
@@ -132,14 +132,14 @@ Use conventional commits:
 ### Key Components
 
 - **Chat Component** (`src/components/core/chat.tsx`): Main chat interface with streaming
-- **vLLM Transport** (`src/ai-module/vllm-transport.ts`): Custom AI transport layer
+- **WebLLM Transport** (`src/ai-module/webllm-transport.ts`): Runs the model in the browser and streams UI message chunks
 - **Database Schema** (`src/lib/db/schema.ts`): Dexie IndexedDB models
 - **Providers** (`src/App.tsx`): Context providers for state management
 
 ### Data Flow
 
 1. User input → React state
-2. Message sent via VLLM transport → API
+2. Message sent via WebLLM transport → in-browser model (Web Worker)
 3. Streaming response → Real-time UI updates
 4. Complete message → IndexedDB storage
 

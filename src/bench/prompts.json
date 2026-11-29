@@ -1,0 +1,22 @@
+[
+  "What is the capital of Australia? Answer in one sentence.",
+  "Explain what a hash table is to a first-year CS student in 3 sentences.",
+  "Write a Python function that returns the n-th Fibonacci number iteratively.",
+  "Translate to French: 'The library opens at nine in the morning.'",
+  "Summarize in two sentences: Photosynthesis is the process by which green plants use sunlight, water and carbon dioxide to produce glucose and oxygen. It takes place mainly in the chloroplasts of leaf cells.",
+  "A train travels 120 km in 1.5 hours. What is its average speed in km/h? Show the calculation.",
+  "Give me three tips for preparing for a final exam.",
+  "What is the difference between TCP and UDP?",
+  "Write a haiku about winter in Nova Scotia.",
+  "If I have 3 apples and eat one, then buy 5 more, how many apples do I have?",
+  "Write a SQL query that selects the 5 most recent orders from a table called orders with a created_at column.",
+  "What does the acronym HTTP stand for?",
+  "Write a polite email asking a professor for an extension on an assignment. Keep it under 100 words.",
+  "Is a tomato a fruit or a vegetable? Explain briefly.",
+  "List the planets of the solar system in order from the Sun.",
+  "Explain recursion using a simple real-life analogy.",
+  "What is 17 multiplied by 23?",
+  "Fix the bug in this JavaScript: function add(a, b) { return a - b; }",
+  "Name two advantages and two disadvantages of remote work.",
+  "Who wrote 'Pride and Prejudice'?"
+]

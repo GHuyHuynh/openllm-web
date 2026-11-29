@@ -12,13 +12,9 @@ import { useSearchParams } from 'react-router';
 import { ChatSDKError } from '@/lib/errors';
 import { v4 as uuidv4 } from 'uuid';
 import { useUserId } from '@/hooks/use-user-id';
-import {
-  BASE_URL,
-  VLLM_BASE_URL,
-  DEFAULT_VLLM_MODEL,
-  VLLM_API_KEY,
-} from '@/constants/constants';
-import { VLLMChatTransport } from '@/ai-module/vllm-transport';
+import { BASE_URL } from '@/constants/constants';
+import { WebLLMChatTransport } from '@/ai-module/webllm-transport';
+import { onEngineProgress } from '@/ai-module/webllm-engine';
 import { saveMessages, saveChat, getChatById } from '@/lib/db/queries';
 import { generateTitleFromUserMessage } from '@/actions/actions';
 //import { Banner } from '@/components/ui/banner';
@@ -42,12 +38,26 @@ export function Chat({
   const userId = useUserId();
   const [input, setInput] = useState<string>('');
 
-  // Create transport with callbacks
-  const vllmTransport = useMemo(() => {
-    return new VLLMChatTransport({
-      baseUrl: VLLM_BASE_URL,
-      model: DEFAULT_VLLM_MODEL,
-      apiKey: VLLM_API_KEY,
+  useEffect(
+    () =>
+      onEngineProgress(report => {
+        if (report.progress >= 1) {
+          sonnerToast.dismiss('model-load');
+          return;
+        }
+        sonnerToast.loading(
+          `Loading model on your device: ${Math.round(report.progress * 100)}%`,
+          {
+            id: 'model-load',
+            description: 'First visit only. Later visits load from cache.',
+          }
+        );
+      }),
+    []
+  );
+
+  const transport = useMemo(() => {
+    return new WebLLMChatTransport({
       onStreamingUpdate: (messageId: string, content: string) => {
         globalStreamingState.messageId = messageId;
         globalStreamingState.content = content;
@@ -132,7 +142,7 @@ export function Chat({
 
         // First, try to make the API call - don't create assistant message until we know it will work
         const assistantMessageId = uuidv4();
-        const stream = await vllmTransport.sendMessages({
+        const stream = await transport.sendMessages({
           trigger: 'submit-message',
           chatId: id,
           messageId: assistantMessageId,
@@ -181,9 +191,9 @@ export function Chat({
                 current.map(msg =>
                   msg.id === assistantMessageId
                     ? {
-                      ...msg,
-                      parts: [{ type: 'text', text: accumulatedContent }],
-                    }
+                        ...msg,
+                        parts: [{ type: 'text', text: accumulatedContent }],
+                      }
                     : msg
                 )
               );
@@ -305,7 +315,7 @@ export function Chat({
         }
       }
     },
-    [id, userId, isCreatingChat, vllmTransport, mutate]
+    [id, userId, isCreatingChat, transport, mutate]
   );
 
   const stop = useCallback(() => {
@@ -388,8 +398,8 @@ export function Chat({
         </form>
         <div className="mx-auto px-4 pb-1 md:pb-2 bg-background w-full md:max-w-3xl text-xs text-muted-foreground text-center space-y-1">
           <p>
-            AI model and website are hosted locally at Dalhousie University •
-            All chat history is stored in your browser
+            The AI model runs on your device • All chat history is stored in
+            your browser
           </p>
         </div>
       </div>

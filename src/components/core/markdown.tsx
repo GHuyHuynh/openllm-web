@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { Link } from 'react-router';
 import { CodeBlock } from '@/components/core/code-block';
 
 const components: Partial<Components> = {
@@ -70,12 +71,20 @@ const components: Partial<Components> = {
       </span>
     );
   },
-  a: ({ node, children, ...props }) => {
+  a: ({ node, children, href, ...props }) => {
+    if (href && href.startsWith('/')) {
+      return (
+        <Link to={href} className="text-blue-500 hover:underline">
+          {children}
+        </Link>
+      );
+    }
     return (
       <a
         className="text-blue-500 hover:underline"
         target="_blank"
         rel="noreferrer"
+        href={href}
         {...props}
       >
         {children}
