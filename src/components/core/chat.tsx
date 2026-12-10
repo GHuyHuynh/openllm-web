@@ -1,5 +1,5 @@
 import { type ChatMessage } from '@/lib/types';
-import { useEffect, useState, useMemo, useCallback } from 'react';
+import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useSWRConfig } from 'swr';
 import { ChatHeader } from '@/components/core/chat-header';
 import { MultimodalInput } from '@/components/core/multimodal-input';
@@ -16,6 +16,7 @@ import { BASE_URL } from '@/constants/constants';
 import { WebLLMChatTransport } from '@/ai-module/webllm-transport';
 import { onEngineProgress } from '@/ai-module/webllm-engine';
 import { saveMessages, saveChat, getChatById } from '@/lib/db/queries';
+import { deleteTrailingMessages } from '@/lib/db/functions';
 import { generateTitleFromUserMessage } from '@/actions/actions';
 //import { Banner } from '@/components/ui/banner';
 
@@ -78,12 +79,19 @@ export function Chat({
     useState<AbortController | null>(null);
 
   const sendMessage = useCallback(
-    async (message: ChatMessage) => {
+    async (message: ChatMessage, options?: { history?: ChatMessage[] }) => {
       let currentMessages: ChatMessage[] = [];
-      setMessages(prevMessages => {
-        currentMessages = [...prevMessages, message];
-        return currentMessages;
-      });
+      if (options?.history) {
+        // The caller decides what comes before this message (used when a
+        // message is edited and everything after it is dropped).
+        currentMessages = [...options.history, message];
+        setMessages(currentMessages);
+      } else {
+        setMessages(prevMessages => {
+          currentMessages = [...prevMessages, message];
+          return currentMessages;
+        });
+      }
       setStatus('submitted');
 
       try {
@@ -329,15 +337,56 @@ export function Chat({
     globalStreamingState.isStreaming = false;
   }, [abortController]);
 
-  const regenerate = () => {
-    if (messages.length >= 2) {
-      const lastUserMessage = messages[messages.length - 2];
-      if (lastUserMessage.role === 'user') {
-        setMessages(messages.slice(0, -1));
-        sendMessage(lastUserMessage);
+  // Messages are memoised and only re-render when their own content changes,
+  // so editMessage reads the latest state through refs instead of a closure.
+  const messagesRef = useRef(messages);
+  const statusRef = useRef(status);
+  const sendMessageRef = useRef(sendMessage);
+  useEffect(() => {
+    messagesRef.current = messages;
+    statusRef.current = status;
+    sendMessageRef.current = sendMessage;
+  }, [messages, status, sendMessage]);
+
+  const editMessage = useCallback(
+    async (message: ChatMessage, text: string): Promise<boolean> => {
+      if (statusRef.current !== 'ready') {
+        toast({
+          type: 'error',
+          description: 'Wait for the current response to finish first.',
+        });
+        return false;
       }
-    }
-  };
+
+      const current = messagesRef.current;
+      const index = current.findIndex(m => m.id === message.id);
+      if (index === -1) return false;
+
+      try {
+        // Removes the edited message and everything after it from IndexedDB.
+        // sendMessage saves the edited message again under the same id.
+        await deleteTrailingMessages({ id: message.id });
+      } catch (error) {
+        console.error('Failed to delete trailing messages:', error);
+        toast({
+          type: 'error',
+          description: 'Could not edit this message. Please try again.',
+        });
+        return false;
+      }
+
+      const editedMessage: ChatMessage = {
+        ...message,
+        parts: [{ type: 'text', text }],
+      };
+
+      void sendMessageRef.current(editedMessage, {
+        history: current.slice(0, index),
+      });
+      return true;
+    },
+    []
+  );
 
   const [searchParams] = useSearchParams();
   const query = searchParams.get('query');
@@ -374,9 +423,7 @@ export function Chat({
           chatId={id}
           status={status}
           messages={messages}
-          setMessages={setMessages}
-          // @ts-ignore
-          regenerate={regenerate}
+          editMessage={editMessage}
           isReadonly={isReadonly}
           isArtifactVisible={false}
         />

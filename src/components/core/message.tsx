@@ -1,31 +1,38 @@
 import cx from 'classnames';
 import { AnimatePresence, motion } from 'motion/react';
 import { memo, useState } from 'react';
-//import { PencilEditIcon, SparklesIcon, WarningIcon } from '@/components/ui/icons';
-import { SparklesIcon, WarningIcon } from '@/components/ui/icons';
+import {
+  PencilEditIcon,
+  SparklesIcon,
+  WarningIcon,
+} from '@/components/ui/icons';
 import { Markdown } from '@/components/core/markdown';
 import { MessageActions } from '@/components/core/message-actions';
 import equal from 'fast-deep-equal';
 import { cn, sanitizeText } from '@/lib/utils';
-//import { Button } from '@/components/ui/button';
-//import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { MessageEditor } from '@/components/core/message-editor';
+import { Button } from '@/components/ui/button';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
+  MessageEditor,
+  type EditMessage,
+} from '@/components/core/message-editor';
 import { MessageReasoning } from '@/components/core/message-reasoning';
-import type { UseChatHelpers } from '@ai-sdk/react';
 import type { ChatMessage } from '@/lib/types';
 
 const PurePreviewMessage = ({
   message,
   isLoading,
-  setMessages,
-  regenerate,
+  editMessage,
   isReadonly,
   requiresScrollPadding,
 }: {
   message: ChatMessage;
   isLoading: boolean;
-  setMessages: UseChatHelpers<ChatMessage>['setMessages'];
-  regenerate: UseChatHelpers<ChatMessage>['regenerate'];
+  editMessage: EditMessage;
   isReadonly: boolean;
   requiresScrollPadding: boolean;
 }) => {
@@ -103,8 +110,7 @@ const PurePreviewMessage = ({
 
                   return (
                     <div key={key} className="flex flex-row gap-2 items-start">
-                      {/* TODO: Add edit functionality */}
-                      {/* {message.role === 'user' && !isReadonly && (
+                      {message.role === 'user' && !isReadonly && (
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
@@ -120,7 +126,7 @@ const PurePreviewMessage = ({
                           </TooltipTrigger>
                           <TooltipContent>Edit message</TooltipContent>
                         </Tooltip>
-                      )} */}
+                      )}
 
                       <div
                         data-testid="message-content"
@@ -153,8 +159,7 @@ const PurePreviewMessage = ({
                         key={message.id}
                         message={message}
                         setMode={setMode}
-                        setMessages={setMessages}
-                        regenerate={regenerate}
+                        editMessage={editMessage}
                       />
                     </div>
                   );
