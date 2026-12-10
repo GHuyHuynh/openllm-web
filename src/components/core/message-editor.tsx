@@ -7,23 +7,28 @@ import {
   useState,
 } from 'react';
 import { Textarea } from '@/components/ui/textarea';
-import { deleteTrailingMessages } from '@/lib/db/functions';
-import type { UseChatHelpers } from '@ai-sdk/react';
 import type { ChatMessage } from '@/lib/types';
 import { getTextFromMessage } from '@/lib/utils';
+
+/**
+ * Replaces `message` with `text`, drops every message after it and asks the
+ * model for a new response. Resolves to false if the edit could not start.
+ */
+export type EditMessage = (
+  message: ChatMessage,
+  text: string
+) => Promise<boolean>;
 
 export type MessageEditorProps = {
   message: ChatMessage;
   setMode: Dispatch<SetStateAction<'view' | 'edit'>>;
-  setMessages: UseChatHelpers<ChatMessage>['setMessages'];
-  regenerate: UseChatHelpers<ChatMessage>['regenerate'];
+  editMessage: EditMessage;
 };
 
 export function MessageEditor({
   message,
   setMode,
-  setMessages,
-  regenerate,
+  editMessage,
 }: MessageEditorProps) {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
@@ -33,8 +38,11 @@ export function MessageEditor({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    if (textareaRef.current) {
+    const textarea = textareaRef.current;
+    if (textarea) {
       adjustHeight();
+      textarea.focus();
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     }
   }, []);
 
@@ -50,6 +58,20 @@ export function MessageEditor({
     adjustHeight();
   };
 
+  const trimmedDraft = draftContent.trim();
+
+  const handleSubmit = async () => {
+    if (!trimmedDraft || isSubmitting) return;
+
+    setIsSubmitting(true);
+    const started = await editMessage(message, trimmedDraft);
+    setIsSubmitting(false);
+
+    if (started) {
+      setMode('view');
+    }
+  };
+
   return (
     <div className="flex flex-col gap-2 w-full">
       <Textarea
@@ -58,12 +80,26 @@ export function MessageEditor({
         className="bg-transparent outline-none overflow-hidden resize-none !text-base rounded-xl w-full"
         value={draftContent}
         onChange={handleInput}
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            setMode('view');
+          } else if (
+            event.key === 'Enter' &&
+            !event.shiftKey &&
+            !event.nativeEvent.isComposing
+          ) {
+            event.preventDefault();
+            void handleSubmit();
+          }
+        }}
       />
 
       <div className="flex flex-row gap-2 justify-end">
         <Button
           variant="outline"
           className="h-fit py-2 px-3"
+          disabled={isSubmitting}
           onClick={() => {
             setMode('view');
           }}
@@ -74,32 +110,8 @@ export function MessageEditor({
           data-testid="message-editor-send-button"
           variant="default"
           className="h-fit py-2 px-3"
-          disabled={isSubmitting}
-          onClick={async () => {
-            setIsSubmitting(true);
-
-            await deleteTrailingMessages({
-              id: message.id,
-            });
-
-            setMessages(messages => {
-              const index = messages.findIndex(m => m.id === message.id);
-
-              if (index !== -1) {
-                const updatedMessage: ChatMessage = {
-                  ...message,
-                  parts: [{ type: 'text', text: draftContent }],
-                };
-
-                return [...messages.slice(0, index), updatedMessage];
-              }
-
-              return messages;
-            });
-
-            setMode('view');
-            regenerate();
-          }}
+          disabled={isSubmitting || !trimmedDraft}
+          onClick={() => void handleSubmit()}
         >
           {isSubmitting ? 'Sending...' : 'Send'}
         </Button>

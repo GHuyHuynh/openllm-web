@@ -6,14 +6,14 @@ import type { UseChatHelpers } from '@ai-sdk/react';
 import { motion } from 'motion/react';
 import { useMessages } from '@/hooks/use-messages';
 import type { ChatMessage } from '@/lib/types';
+import type { EditMessage } from '@/components/core/message-editor';
 import { useDataStream } from '@/components/core/data-stream-provider';
 
 interface MessagesProps {
   chatId: string;
   status: UseChatHelpers<ChatMessage>['status'];
   messages: ChatMessage[];
-  setMessages: UseChatHelpers<ChatMessage>['setMessages'];
-  regenerate: UseChatHelpers<ChatMessage>['regenerate'];
+  editMessage: EditMessage;
   isReadonly: boolean;
   isArtifactVisible: boolean;
 }
@@ -22,8 +22,7 @@ function PureMessages({
   chatId,
   status,
   messages,
-  setMessages,
-  regenerate,
+  editMessage,
   isReadonly,
 }: MessagesProps) {
   const {
@@ -51,8 +50,7 @@ function PureMessages({
           key={message.id}
           message={message}
           isLoading={status === 'streaming' && messages.length - 1 === index}
-          setMessages={setMessages}
-          regenerate={regenerate}
+          editMessage={editMessage}
           isReadonly={isReadonly}
           requiresScrollPadding={
             hasSentMessage && index === messages.length - 1
