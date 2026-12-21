@@ -1,0 +1,87 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/warpdotdev/open-factory-spec/main/schemas/factory.schema.json
+schemaVersion: "0.2.0"
+name: openllm-web-factory
+description: >-
+  Basic software factory for openllm-web. Turns labelled GitHub issues into
+  reviewed pull requests. A human still merges every PR.
+
+codeForges:
+  - github
+
+repositories:
+  - owner: GHuyHuynh
+    name: openllm-web
+
+# PI_AUTH_JSON holds the factory's own pi login to the ChatGPT subscription
+# (created by factory/setup-wizard.sh). CI restores it before each run and
+# saves the rotated login back afterwards (factory/ci/pi-login.sh).
+secrets:
+  - PI_AUTH_JSON
+  - GITHUB_TOKEN
+
+workerDefaults:
+  harness:
+    type: pi
+    model: openai/gpt-6.2-sol
+    reasoningLevel: medium
+    auth:
+      source: secret
+      secretName: PI_AUTH_JSON
+  runner: linux-node
+  secrets:
+    - PI_AUTH_JSON
+    - GITHUB_TOKEN
+
+scorerDefaults:
+  model: openai/gpt-6.2-sol
+  runner: linux-node
+
+blueprint:
+  worker: foreman
+  start:
+    to: triage
+  stages:
+    triage:
+      worker: foreman
+      outputs: >-
+        Classification (bug | feature | chore | question | unclear), affected
+        files, acceptance criteria, and a go/no-go decision.
+      prompt:
+        file: stages/triage.md
+      to:
+        - stage: implement
+          when: The issue is a well-scoped bug, feature or chore with clear acceptance criteria.
+        - stage: handoff
+          when: The issue is a question, is unclear, is too large for one PR, or needs a product decision.
+
+    implement:
+      worker: implementer
+      inputs: Issue number, triage classification, acceptance criteria and affected files. On a retry, the reviewer's findings.
+      outputs: Branch name, pull request URL, and output of `pnpm lint` and `pnpm build`.
+      prompt:
+        file: stages/implement.md
+      to:
+        - stage: review
+          when: A pull request was opened or updated and lint and build pass.
+        - stage: handoff
+          when: The implementer could not make lint and build pass, or found the issue cannot be done as described.
+
+    review:
+      worker: reviewer
+      inputs: Issue number, acceptance criteria, and pull request URL.
+      outputs: "Verdict 'approve' or 'changes_requested', with a list of concrete findings."
+      prompt:
+        file: stages/review.md
+      to:
+        - stage: implement
+          when: >-
+            Verdict is 'changes_requested' and implement has run fewer than 3
+            times for this issue. Pass the findings as inputs.
+        - stage: handoff
+          when: Verdict is 'approve', or implement has already run 3 times.
+
+    handoff:
+      worker: foreman
+      prompt:
+        file: stages/handoff.md
+      to: end

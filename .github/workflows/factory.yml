@@ -1,0 +1,166 @@
+# Software factory: turns issues labelled `factory` into reviewed PRs with pi.
+# Definition: factory/factory.yaml. One-time setup: factory/setup-wizard.sh.
+#
+# Issue labels are the queue and the state:
+#   factory              queued (a maintainer added it; only triage+ users can label)
+#   factory:running      a run is working on it
+#   factory:done         the reviewer approved a PR; a human merges it
+#   factory:needs-human  the factory stopped and said why; re-add `factory` to retry
+name: factory
+
+on:
+  issues:
+    types: [labeled]
+  schedule:
+    - cron: "*/30 * * * *" # sweep: picks up queued issues the event path missed
+    - cron: "17 6 * * *" # keepalive: refresh the pi login daily even when idle
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number to run now (default = oldest queued)
+        required: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+  actions: write # lets a run start the next one with `gh workflow run`
+
+env:
+  PI_VERSION: 1.10.0
+  PNPM_VERSION: 12.23.0
+
+jobs:
+  run:
+    if: >-
+      (github.event_name == 'issues' && github.event.label.name == 'factory') ||
+      github.event_name == 'workflow_dispatch' ||
+      github.event.schedule == '*/30 * * * *'
+    # One job at a time across the repo, because all runs share one pi login.
+    # A newer pending job may replace an older pending one. Nothing is lost:
+    # every job takes the oldest issue from the label queue.
+    concurrency:
+      group: factory
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Pick the next queued issue
+        id: pick
+        run: |
+          issue="${{ inputs.issue }}"
+          if [ -z "$issue" ]; then
+            issue=$(gh issue list -R "$REPO" --state open --label factory --limit 100 \
+              --json number,labels,createdAt \
+              --jq '[.[] | select([.labels[].name] | index("factory:running") | not)]
+                    | sort_by(.createdAt) | first | .number // empty')
+          fi
+          echo "issue=$issue" >> "$GITHUB_OUTPUT"
+          if [ -n "$issue" ]; then echo "Picked #$issue"; else echo "Queue is empty."; fi
+
+      - if: steps.pick.outputs.issue != ''
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - if: steps.pick.outputs.issue != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install pnpm and pi
+        if: steps.pick.outputs.issue != ''
+        run: npm install -g "pnpm@$PNPM_VERSION" "@earendil-works/pi-coding-agent@$PI_VERSION"
+
+      - name: Restore the factory's pi login
+        if: steps.pick.outputs.issue != ''
+        env:
+          PI_AUTH_JSON: ${{ secrets.PI_AUTH_JSON }}
+          PI_DEVICE_ID: ${{ vars.PI_DEVICE_ID }}
+        run: factory/ci/pi-login.sh restore
+
+      - name: Mark the issue as running
+        if: steps.pick.outputs.issue != ''
+        run: |
+          gh issue edit "${{ steps.pick.outputs.issue }}" -R "$REPO" --add-label factory:running
+          gh issue edit "${{ steps.pick.outputs.issue }}" -R "$REPO" \
+            --remove-label factory:done --remove-label factory:needs-human 2>/dev/null || true
+          git config --global user.name "openllm-factory[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Run the factory
+        id: factory
+        if: steps.pick.outputs.issue != ''
+        env:
+          FACTORY_WORKDIR: ${{ runner.temp }}/factory
+        run: factory/run-local.sh "${{ steps.pick.outputs.issue }}"
+
+      # Always save the rotated login, even after a failure or timeout.
+      - name: Save the refreshed pi login
+        if: always() && steps.pick.outputs.issue != ''
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_SECRETS_TOKEN }}
+        run: factory/ci/pi-login.sh save
+
+      - name: Update the issue's labels
+        if: always() && steps.pick.outputs.issue != ''
+        run: |
+          n="${{ steps.pick.outputs.issue }}"
+          if [ "${{ steps.factory.outcome }}" = success ]; then
+            # handoff adds factory:needs-human when it stopped; otherwise a PR is ready.
+            has=$(gh issue view "$n" -R "$REPO" --json labels --jq '[.labels[].name] | index("factory:needs-human") != null')
+            [ "$has" = true ] || gh issue edit "$n" -R "$REPO" --add-label factory:done
+          else
+            gh issue edit "$n" -R "$REPO" --add-label factory:needs-human
+            gh issue comment "$n" -R "$REPO" --body "factory: the run failed before handoff. Logs: ${{ github.server_url }}/$REPO/actions/runs/${{ github.run_id }}. Re-add the \`factory\` label to retry."
+          fi
+          gh issue edit "$n" -R "$REPO" --remove-label factory --remove-label factory:running
+
+      - name: Upload stage logs
+        if: always() && steps.pick.outputs.issue != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-logs-issue-${{ steps.pick.outputs.issue }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/factory/issue-${{ steps.pick.outputs.issue }}/.factory-logs/
+          if-no-files-found: ignore
+
+      - name: Start the next queued issue
+        if: always() && steps.pick.outputs.issue != ''
+        run: |
+          left=$(gh issue list -R "$REPO" --state open --label factory --json number --jq length)
+          if [ "$left" -gt 0 ]; then gh workflow run factory.yml -R "$REPO" --ref "${{ github.ref_name }}"; fi
+
+  keepalive:
+    if: github.event.schedule == '17 6 * * *'
+    concurrency:
+      group: factory
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    env:
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: factory/ci
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g "@earendil-works/pi-coding-agent@$PI_VERSION"
+      - name: Refresh the pi login
+        env:
+          PI_AUTH_JSON: ${{ secrets.PI_AUTH_JSON }}
+          PI_DEVICE_ID: ${{ vars.PI_DEVICE_ID }}
+        run: |
+          if [ -z "$PI_AUTH_JSON" ]; then
+            echo "::notice::PI_AUTH_JSON is not set; run factory/setup-wizard.sh. Skipping."
+            exit 0
+          fi
+          factory/ci/pi-login.sh restore
+      - name: Save it
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_SECRETS_TOKEN }}
+        run: factory/ci/pi-login.sh save

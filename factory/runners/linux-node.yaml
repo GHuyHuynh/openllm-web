@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/warpdotdev/open-factory-spec/main/schemas/runner.schema.json
+description: >-
+  Linux sandbox with Node 22, pnpm, gh and pi 1.10.0 signed in to the ChatGPT
+  subscription (provider openai, model gpt-6.2-sol), matching the maintainer's
+  local pi setup.
+instanceShape:
+  vcpus: 4
+  memoryGb: 8
+platform:
+  os: linux
+  arch: x86_64
+  linux:
+    dockerImage: node:22-bookworm
+setupCommands:
+  - export PAGER=cat CI=true
+  - corepack enable
+  - (type gh >/dev/null 2>&1) || (apt-get update && apt-get install -y gh)
+  # Same pi build as the maintainer's machine.
+  - npm install -g @earendil-works/pi-coding-agent@1.10.0
+  # ChatGPT-subscription OAuth credentials, from the PI_AUTH_JSON secret.
+  - factory/ci/pi-login.sh restore
+  - pi auth check --provider openai
+  - pnpm install --frozen-lockfile
