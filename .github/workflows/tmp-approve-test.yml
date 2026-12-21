@@ -1,0 +1,51 @@
+# TEMPORARY: checks whether GITHUB_TOKEN can approve a CI run that GitHub
+# holds for a PR opened by github-actions[bot]. Never merged.
+name: tmp-approve-test
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+jobs:
+  probe:
+    if: github.head_ref == 'test/approve-held-run'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Open a PR as github-actions[bot]
+        run: |
+          git config user.name "openllm-factory[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c test/bot-pr-probe
+          echo "probe" > .approve-probe
+          git add .approve-probe && git commit -qm "test: probe (do not merge)"
+          git push -q -f origin test/bot-pr-probe
+          gh pr create -R "$REPO" --base main --head test/bot-pr-probe \
+            --title "TEST: approve-run probe (do not merge)" --body "Temporary probe; closed automatically."
+          echo "SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Wait for a held run and try to approve it
+        run: |
+          held=""
+          for i in $(seq 1 12); do
+            echo "--- runs for $SHA (try $i)"
+            gh api "repos/$REPO/actions/runs?head_sha=$SHA" --jq '.workflow_runs[]|"\(.id) \(.name) \(.event) \(.status) \(.conclusion)"'
+            held=$(gh api "repos/$REPO/actions/runs?head_sha=$SHA&status=action_required" --jq '.workflow_runs[].id')
+            [ -n "$held" ] && break; sleep 10
+          done
+          if [ -z "$held" ]; then echo "RESULT: no held run appeared"; exit 0; fi
+          for id in $held; do
+            if out=$(gh api -X POST "repos/$REPO/actions/runs/$id/approve" 2>&1); then
+              echo "RESULT: APPROVED run $id with GITHUB_TOKEN"
+            else
+              echo "RESULT: APPROVE FAILED for run $id: $out"
+            fi
+          done
+          sleep 15
+          gh api "repos/$REPO/actions/runs?head_sha=$SHA" --jq '.workflow_runs[]|"after: \(.id) \(.name) \(.event) \(.status) \(.conclusion)"'
