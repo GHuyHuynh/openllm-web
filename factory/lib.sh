@@ -66,8 +66,27 @@ last_tag() { grep -oE "^$1: [a-z_]+" | tail -1 | cut -d' ' -f2; }
 # on approve, hands the PR to automerge.sh. Prints the review, then a final
 # "MERGE: <result>" line. Returns 0 approved+auto-merge, 3 approved but needs
 # a human (policy), 4 changes requested.
+# resolve_conflicts <pr-number>: if the PR conflicts with main, the
+# implementer merges main into it (no rebase, no force-push) before review.
+resolve_conflicts() {
+  local pr=$1 mergeable=UNKNOWN
+  for _ in 1 2 3 4 5 6; do  # GitHub computes mergeability lazily
+    mergeable=$(gh pr view "$pr" -R "$REPO" --json mergeable --jq .mergeable)
+    [ "$mergeable" != UNKNOWN ] && break; sleep 5
+  done
+  [ "$mergeable" = CONFLICTING ] || return 0
+  run_stage implementer implement high none "Pull request: https://github.com/$REPO/pull/$pr
+This is not a new issue. The PR has merge conflicts with main. Your only task:
+check out its branch with \`gh pr checkout $pr\`, run \`git fetch origin\` and
+\`git merge origin/main\` (do not rebase, do not force-push), resolve each
+conflict so that both main's change and the PR's change are kept, run the
+checks, commit the merge and push. Make no other changes. Do not open a PR." \
+    "NEXT: review   or   NEXT: handoff" >&2
+}
+
 review_and_merge() {
   local pr=$1 context=$2 review verdict rc=0
+  resolve_conflicts "$pr"
   review=$(run_stage reviewer review medium none \
     "Pull request: https://github.com/$REPO/pull/$pr
 $context" \
