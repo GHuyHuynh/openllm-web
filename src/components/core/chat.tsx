@@ -12,7 +12,7 @@ import { useSearchParams } from 'react-router';
 import { ChatSDKError } from '@/lib/errors';
 import { v4 as uuidv4 } from 'uuid';
 import { useUserId } from '@/hooks/use-user-id';
-import { BASE_URL } from '@/constants/constants';
+import { replaceChatUrl } from '@/lib/chat-url';
 import { WebLLMChatTransport } from '@/ai-module/webllm-transport';
 import { onEngineProgress } from '@/ai-module/webllm-engine';
 import { saveMessages, saveChat, getChatById } from '@/lib/db/queries';
@@ -402,7 +402,7 @@ export function Chat({
       });
 
       setHasAppendedQuery(true);
-      window.history.replaceState({}, '', `${BASE_URL}/chat/${id}`);
+      replaceChatUrl(id);
     }
   }, [query, sendMessage, hasAppendedQuery, id]);
 

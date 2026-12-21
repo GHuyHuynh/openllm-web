@@ -21,7 +21,7 @@ import { useScrollToBottom } from '@/hooks/use-scroll-to-bottom';
 import type { ChatMessage } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 import { useLocation } from 'react-router';
-import { BASE_URL } from '@/constants/constants';
+import { replaceChatUrl } from '@/lib/chat-url';
 
 function PureMultimodalInput({
   chatId,
@@ -123,7 +123,7 @@ function PureMultimodalInput({
   useEffect(() => {
     if (location.pathname === '/' && messages.length > 0) {
       // Update URL to reflect the chat ID without navigating
-      window.history.replaceState({}, '', `${BASE_URL}/chat/${chatId}`);
+      replaceChatUrl(chatId);
     }
   }, [messages.length, location.pathname, chatId]);
 

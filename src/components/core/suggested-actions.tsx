@@ -2,7 +2,7 @@ import { motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
 import { memo } from 'react';
 import type { UseChatHelpers } from '@ai-sdk/react';
-import { BASE_URL } from '@/constants/constants';
+import { replaceChatUrl } from '@/lib/chat-url';
 import type { ChatMessage } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -50,9 +50,10 @@ function PureSuggestedActions({ chatId, sendMessage }: SuggestedActionsProps) {
           className={index > 1 ? 'hidden sm:block' : 'block'}
         >
           <Button
+            type="button"
             variant="ghost"
             onClick={async () => {
-              window.history.replaceState({}, '', `${BASE_URL}/chat/${chatId}`);
+              replaceChatUrl(chatId);
 
               sendMessage({
                 id: uuidv4(),
