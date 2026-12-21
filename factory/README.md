@@ -88,4 +88,4 @@ The wizard walks through the factory's pi login, the PAT, the Actions permission
 
 ## Running it by hand (debugging)
 
-`run-local.sh <issue-number>` runs the same blueprint on your machine with your own pi login, in a separate git worktree (`../openllm-web-factory/issue-<n>`). Its GitHub actions are real (comments, branch, PR, auto-merge), and it uses your `gh` login. `review-pr.sh <pr>` and `ratchet.sh` work the same way. Set `PI_MODEL` to try another model, for example `PI_MODEL=openai/gpt-6.3-astra`.
+`run-local.sh <issue-number>` runs the same blueprint on your machine with your own pi login, in a separate git worktree (`../openllm-web-factory/issue-<n>`). Its GitHub actions are real (comments, branch, PR, auto-merge), and it uses your `gh` login. `review-pr.sh <pr>` (review, fix findings, up to 3 rounds, then auto-merge if allowed) and `ratchet.sh` work the same way. Set `PI_MODEL` to try another model, for example `PI_MODEL=openai/gpt-6.3-astra`.
