@@ -35,7 +35,7 @@ export async function generateTitleFromUserMessage({
   } catch (error) {
     // Remove failed promise from cache immediately
     titlePromiseCache.delete(message.id);
-    return '';
+    return 'Untitled';
   }
 }
 
@@ -92,10 +92,11 @@ async function generateTitleInternal(message: UIMessage): Promise<string> {
       }
     }
 
-    // Store an empty title when generation has no result, not a display label.
-    return title.trim().replace(/^["']|["']$/g, '');
+    // Clean up the title and fallback to "Untitled" if empty
+    const cleanTitle = title.trim().replace(/^["']|["']$/g, ''); // Remove quotes
+    return cleanTitle || 'Untitled';
   } catch (error) {
-    return '';
+    return 'Untitled';
   }
 }
 

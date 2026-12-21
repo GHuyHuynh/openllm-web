@@ -102,14 +102,15 @@ export function Chat({
           setIsCreatingChat(true);
 
           try {
-            const title = await generateTitleFromUserMessage({
+            const generatedTitle = await generateTitleFromUserMessage({
               message,
             });
 
             await saveChat({
               id,
               userId,
-              title,
+              // Only the generation path treats its 'Untitled' result as missing.
+              title: generatedTitle === 'Untitled' ? '' : generatedTitle,
             });
 
             // Refresh sidebar after title generation and chat creation
