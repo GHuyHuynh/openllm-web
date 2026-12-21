@@ -20,8 +20,14 @@ Check the diff against:
 3. Correctness: streaming and abort handling in `src/ai-module`, Dexie schema
    migrations (an existing version must never be edited), React hook rules,
    and error states.
-4. Evidence: run `pnpm lint` and `pnpm build` yourself on the PR branch. Do
-   not trust the PR body.
+4. Evidence: run `pnpm build` and `factory/ci/lint-ratchet.sh` yourself on
+   the PR branch. Do not trust the PR body. `main` has pre-existing ESLint
+   errors: the bar is that no file gets more errors than it has on `main`.
+   Don't request changes for errors the PR did not add.
+5. Scope: anything the issue did not ask for is a finding.
+
+Approved PRs may merge without a human (see `factory/ci/automerge.sh`), so
+approve only what you would merge yourself.
 
 Return `approve` only when you would merge the PR as is. Otherwise return
 `changes_requested` with numbered findings. Each finding names a file and line

@@ -6,6 +6,11 @@
 #   factory:running      a run is working on it
 #   factory:done         the reviewer approved a PR; a human merges it
 #   factory:needs-human  the factory stopped and said why; re-add `factory` to retry
+#
+# PR labels:
+#   factory:ratchet      opened by the daily lint ratchet
+#   factory:automerged   approved and passed factory/ci/automerge.sh; GitHub merges it
+# An open issue labelled `factory:halt` stops all auto-merging.
 name: factory
 
 on:
@@ -14,17 +19,26 @@ on:
   schedule:
     - cron: "*/30 * * * *" # sweep: picks up queued issues the event path missed
     - cron: "17 6 * * *" # keepalive: refresh the pi login daily even when idle
+    - cron: "41 7 * * *" # lint ratchet: fix one file's ESLint errors a day
   workflow_dispatch:
     inputs:
       issue:
         description: Issue number to run now (default = oldest queued)
         required: false
+      pr:
+        description: Instead, review this PR and auto-merge it if allowed
+        required: false
+      ratchet:
+        description: Instead, run the lint ratchet now
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   issues: write
   pull-requests: write
-  actions: write # lets a run start the next one with `gh workflow run`
+  actions: write # lets a run start the next one, and start CI on factory pushes
+  statuses: write # the factory/review status that auto-merge requires
 
 env:
   PI_VERSION: 1.10.0
@@ -34,7 +48,7 @@ jobs:
   run:
     if: >-
       (github.event_name == 'issues' && github.event.label.name == 'factory') ||
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && !inputs.pr && !inputs.ratchet) ||
       github.event.schedule == '*/30 * * * *'
     # One job at a time across the repo, because all runs share one pi login.
     # A newer pending job may replace an older pending one. Nothing is lost:
@@ -132,6 +146,63 @@ jobs:
         run: |
           left=$(gh issue list -R "$REPO" --state open --label factory --json number --jq length)
           if [ "$left" -gt 0 ]; then gh workflow run factory.yml -R "$REPO" --ref "${{ github.ref_name }}"; fi
+
+  # Lanes that start from a PR rather than an issue: review an existing PR,
+  # or the daily lint ratchet. Both end in factory/ci/automerge.sh.
+  pr-lane:
+    if: >-
+      github.event.schedule == '41 7 * * *' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.pr || inputs.ratchet))
+    concurrency:
+      group: factory
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g "pnpm@$PNPM_VERSION" "@earendil-works/pi-coding-agent@$PI_VERSION"
+      - name: Restore the factory's pi login
+        env:
+          PI_AUTH_JSON: ${{ secrets.PI_AUTH_JSON }}
+          PI_DEVICE_ID: ${{ vars.PI_DEVICE_ID }}
+        run: |
+          git config --global user.name "openllm-factory[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "FACTORY_WORKDIR=$RUNNER_TEMP/factory" >> "$GITHUB_ENV"
+          factory/ci/pi-login.sh restore
+      - name: Review and auto-merge
+        if: inputs.pr
+        env:
+          PR: ${{ inputs.pr }}
+        # exit 3 (needs a human) and 4 (changes requested) are normal outcomes
+        run: |
+          rc=0; factory/review-pr.sh "$PR" || rc=$?
+          case $rc in 0|3|4) ;; *) exit $rc ;; esac
+      - name: Lint ratchet
+        if: ${{ !inputs.pr }}
+        run: |
+          rc=0; factory/ratchet.sh || rc=$?
+          case $rc in 0|3|4|5) ;; *) exit $rc ;; esac
+      - name: Save the refreshed pi login
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.FACTORY_SECRETS_TOKEN }}
+        run: factory/ci/pi-login.sh save
+      - name: Upload stage logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-logs-${{ inputs.pr && format('pr-{0}', inputs.pr) || 'ratchet' }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/factory/*/.factory-logs/
+          if-no-files-found: ignore
 
   keepalive:
     if: github.event.schedule == '17 6 * * *'

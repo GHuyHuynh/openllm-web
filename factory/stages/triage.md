@@ -6,7 +6,7 @@ Triage the incoming GitHub issue on `GHuyHuynh/openllm-web`.
 3. Find the files the change will touch. Read them. Don't guess.
 4. Classify the issue as `bug`, `feature`, `chore`, `question` or `unclear`.
 5. Write acceptance criteria as a short checklist that a reviewer can verify
-   from the diff and from `pnpm lint` and `pnpm build`.
+   from the diff, `pnpm build` and `factory/ci/lint-ratchet.sh`.
 
 Send the issue to `handoff`, not `implement`, if any of these hold:
 
