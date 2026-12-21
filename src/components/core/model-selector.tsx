@@ -8,11 +8,38 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
+import {
+  WEBLLM_MODEL_F16,
+  WEBLLM_MODEL_F32,
+  pickDefaultModel,
+} from '@/ai-module/webllm-engine';
 import { Info } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+const QUANTIZATION: Record<string, string> = {
+  [WEBLLM_MODEL_F16]: '4-bit weights, 16-bit activations (q4f16_1)',
+  [WEBLLM_MODEL_F32]: '4-bit weights, 32-bit activations (q4f32_1)',
+};
 
 export function ModelSelector({
   className,
 }: {} & React.ComponentProps<typeof Button>) {
+  const [modelId, setModelId] = useState<string>(WEBLLM_MODEL_F16);
+
+  useEffect(() => {
+    let cancelled = false;
+    pickDefaultModel()
+      .then(id => {
+        if (!cancelled) setModelId(id);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const sourceUrl = `https://huggingface.co/mlc-ai/${modelId}`;
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -40,9 +67,9 @@ export function ModelSelector({
             </p>
             <p className="text-xs text-muted-foreground mt-1">
               Your first chat downloads the model files if they aren't already
-              cached. Your browser can reuse the cached files for later chats.
-              A browser with WebGPU runs the model on your device, not on a
-              remote inference server.
+              cached. Your browser can reuse the cached files for later chats. A
+              browser with WebGPU runs the model on your device, not on a remote
+              inference server.
             </p>
           </div>
           <div className="space-y-1">
@@ -59,7 +86,32 @@ export function ModelSelector({
             </div>
             <div className="flex justify-between text-xs">
               <span className="text-muted-foreground">Type:</span>
-              <span>Instruction-tuned</span>
+              <span className="text-right">
+                Instruction-tuned, MLC-compiled
+              </span>
+            </div>
+            <div className="flex justify-between gap-4 text-xs">
+              <span className="text-muted-foreground shrink-0">
+                Quantization:
+              </span>
+              <span className="text-right">{QUANTIZATION[modelId]}</span>
+            </div>
+            <div className="flex justify-between gap-4 text-xs">
+              <span className="text-muted-foreground shrink-0">Inference:</span>
+              <span className="text-right">
+                WebLLM (MLC) on WebGPU, in your browser
+              </span>
+            </div>
+            <div className="flex justify-between gap-4 text-xs">
+              <span className="text-muted-foreground shrink-0">Source:</span>
+              <a
+                href={sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-right underline underline-offset-2 break-all"
+              >
+                huggingface.co/mlc-ai/{modelId}
+              </a>
             </div>
             <div className="flex justify-between text-xs">
               <span className="text-muted-foreground">License:</span>
