@@ -161,7 +161,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
-      FACTORY_WORKDIR: ${{ runner.temp }}/factory
     steps:
       - uses: actions/checkout@v4
         with:
@@ -177,6 +176,7 @@ jobs:
         run: |
           git config --global user.name "openllm-factory[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          echo "FACTORY_WORKDIR=$RUNNER_TEMP/factory" >> "$GITHUB_ENV"
           factory/ci/pi-login.sh restore
       - name: Review and auto-merge
         if: inputs.pr
