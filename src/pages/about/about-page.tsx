@@ -24,7 +24,7 @@ const data = {
   },
 };
 
-export const contributors = [
+const contributors = [
   {
     imageSrc: tobiImg,
     name: 'Tobi Onibudo',

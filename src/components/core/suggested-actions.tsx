@@ -1,14 +1,13 @@
 import { motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
 import { memo } from 'react';
-import type { UseChatHelpers } from '@ai-sdk/react';
 import { BASE_URL } from '@/constants/constants';
-import type { ChatMessage } from '@/lib/types';
+import type { SendChatMessage } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 
 interface SuggestedActionsProps {
   chatId: string;
-  sendMessage: UseChatHelpers<ChatMessage>['sendMessage'];
+  sendMessage: SendChatMessage;
 }
 
 function PureSuggestedActions({ chatId, sendMessage }: SuggestedActionsProps) {

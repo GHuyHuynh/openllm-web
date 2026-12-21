@@ -5,9 +5,10 @@
  * Use when: Component is inside UserProvider (most app components).
  * Preferred over useUser() for better performance - no extra React Query subscription.
  */
-import { useContext } from 'react';
-import { UserContext } from '@/components/core/user-provider';
+import { createContext, useContext } from 'react';
 import { ChatSDKError } from '@/lib/errors';
+
+export const UserContext = createContext<string>('');
 
 export function useUserId() {
   const context = useContext(UserContext);

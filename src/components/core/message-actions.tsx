@@ -19,7 +19,7 @@ export function PureMessageActions({
   message: ChatMessage;
   isLoading: boolean;
 }) {
-  const [_, copyToClipboard] = useCopyToClipboard();
+  const [, copyToClipboard] = useCopyToClipboard();
 
   if (isLoading) return null;
   if (message.role === 'user') return null;

@@ -1,3 +1,4 @@
+/* eslint @typescript-eslint/no-unused-vars: ['error', { ignoreRestSiblings: true }] */
 import { memo } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -5,10 +6,8 @@ import { Link } from 'react-router';
 import { CodeBlock } from '@/components/core/code-block';
 
 const components: Partial<Components> = {
-  code: ({ node, inline, className, children, ...props }: any) => {
-    // Check if this is inline code (no className with language- prefix and inline is true)
-    const isInlineCode =
-      inline || !className || !className.includes('language-');
+  code: ({ node, className, children, ...props }) => {
+    const isInlineCode = !className?.includes('language-');
 
     if (isInlineCode) {
       return (
@@ -22,7 +21,6 @@ const components: Partial<Components> = {
     }
     return (
       <CodeBlock
-        node={node}
         inline={false}
         className={className}
         children={children}
@@ -32,12 +30,14 @@ const components: Partial<Components> = {
   },
   pre: ({ children }) => <>{children}</>,
   p: ({ node, children, ...props }) => {
-    const hasCodeBlock = node?.children?.some(
-      (child: any) =>
-        child.type === 'element' &&
-        child.tagName === 'code' &&
-        child.properties?.className?.includes('language-')
-    );
+    const hasCodeBlock = node?.children.some(child => {
+      if (child.type !== 'element' || child.tagName !== 'code') return false;
+      const { className } = child.properties;
+      return (
+        (typeof className === 'string' || Array.isArray(className)) &&
+        className.includes('language-')
+      );
+    });
     if (hasCodeBlock) {
       return <>{children}</>;
     }

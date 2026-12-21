@@ -3,7 +3,7 @@ import type { UIMessage } from 'ai';
 
 export type DataPart = { type: 'append-message'; message: string };
 
-export type ChatTools = {};
+export type ChatTools = Record<never, never>;
 
 const textPartSchema = z.object({
   type: z.enum(['text']),
@@ -47,6 +47,8 @@ export type ChatMessage = UIMessage<
   CustomUIDataTypes,
   ChatTools
 >;
+
+export type SendChatMessage = (message: ChatMessage) => Promise<void>;
 
 export const postRequestBodySchema = z.object({
   id: z.string().uuid(),

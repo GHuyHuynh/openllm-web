@@ -7,7 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useTheme } from '@/components/ui/theme-provider';
+import { useTheme } from '@/hooks/use-theme';
 
 export function ThemeToggle({ className }: { className?: string }) {
   const { setTheme } = useTheme();
