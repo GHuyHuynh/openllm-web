@@ -7,7 +7,7 @@ import { motion } from 'motion/react';
 import { useMessages } from '@/hooks/use-messages';
 import type { ChatMessage } from '@/lib/types';
 import type { EditMessage } from '@/components/core/message-editor';
-import { useDataStream } from '@/components/core/data-stream-provider';
+import { useDataStream } from '@/hooks/use-data-stream';
 
 interface MessagesProps {
   chatId: string;

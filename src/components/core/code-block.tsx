@@ -3,22 +3,16 @@ import {
   oneDark,
   oneLight,
 } from 'react-syntax-highlighter/dist/esm/styles/prism';
-import { useTheme } from '@/components/ui/theme-provider';
-import { useState } from 'react';
+import { useTheme } from '@/hooks/use-theme';
+import { useState, type ComponentPropsWithoutRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { CopyIcon, CheckCircleFillIcon } from '@/components/ui/icons';
 
-interface CodeBlockProps {
-  node: any;
-  inline: boolean;
-  className: string;
-  children: any;
-}
+type CodeBlockProps = ComponentPropsWithoutRef<'code'> & { inline: boolean };
 
 export function CodeBlock({
-  node,
   inline,
-  className,
+  className = '',
   children,
   ...props
 }: CodeBlockProps) {
@@ -63,6 +57,7 @@ export function CodeBlock({
             )}
           </Button>
           <SyntaxHighlighter
+            {...props}
             style={resolvedTheme === 'dark' ? oneDark : oneLight}
             language={language}
             PreTag="div"
@@ -81,7 +76,6 @@ export function CodeBlock({
                 overflowWrap: 'break-word',
               },
             }}
-            {...props}
           >
             {String(children).replace(/\n$/, '')}
           </SyntaxHighlighter>

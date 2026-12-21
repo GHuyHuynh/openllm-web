@@ -243,7 +243,7 @@ pause
 stage "Repo settings and queue labels"
 say "Two changes on $REPO:"
 step "Let GitHub Actions open pull requests (Settings → Actions → Workflow permissions)."
-step "Create the labels the factory uses as its queue: factory, factory:running, factory:done, factory:needs-human."
+step "Create the labels the factory uses: factory, factory:running, factory:done, factory:needs-human, factory:ratchet, factory:automerged, factory:halt."
 if confirm "Apply both now with gh?"; then
   gh api -X PUT "repos/$REPO/actions/permissions/workflow" \
     -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true
@@ -252,9 +252,12 @@ if confirm "Apply both now with gh?"; then
   gh label create factory:running     -R "$REPO" --force --color fbca04 --description "The factory is working on it"
   gh label create factory:done        -R "$REPO" --force --color 0e8a16 --description "The factory has a reviewed PR ready to merge"
   gh label create factory:needs-human -R "$REPO" --force --color d93f0b --description "The factory stopped; read its comment, then re-add factory"
+  gh label create factory:ratchet     -R "$REPO" --force --color c5def5 --description "Daily lint ratchet PR"
+  gh label create factory:automerged  -R "$REPO" --force --color 0e8a16 --description "Approved by the factory; GitHub merges it when checks pass"
+  gh label create factory:halt        -R "$REPO" --force --color b60205 --description "While an issue with this label is open, nothing auto-merges"
   printf '  %s✓%s labels created\n' "$GREEN" "$RESET"
 else
-  SKIPPED+=("Actions → Workflow permissions → allow creating PRs; create the 4 factory labels")
+  SKIPPED+=("Actions → Workflow permissions → allow creating PRs; create the 7 factory labels")
 fi
 pause
 

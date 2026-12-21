@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { toast as sonnerToast } from 'sonner';
 import { CheckCircleFillIcon, WarningIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
@@ -8,13 +7,7 @@ const iconsByType: Record<'success' | 'error', ReactNode> = {
   error: <WarningIcon />,
 };
 
-export function toast(props: Omit<ToastProps, 'id'>) {
-  return sonnerToast.custom(id => (
-    <Toast id={id} type={props.type} description={props.description} />
-  ));
-}
-
-function Toast(props: ToastProps) {
+export function Toast(props: ToastProps) {
   const { id, type, description } = props;
 
   const descriptionRef = useRef<HTMLDivElement>(null);
@@ -64,7 +57,7 @@ function Toast(props: ToastProps) {
   );
 }
 
-interface ToastProps {
+export interface ToastProps {
   id: string | number;
   type: 'success' | 'error';
   description: string;

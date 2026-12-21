@@ -5,8 +5,8 @@ import { ChatHeader } from '@/components/core/chat-header';
 import { MultimodalInput } from '@/components/core/multimodal-input';
 import { Messages } from '@/components/core/messages';
 import { unstable_serialize } from 'swr/infinite';
-import { createChatHistoryPaginationKeyGetter } from '@/components/core/sidebar-history';
-import { toast } from '@/components/core/toast';
+import { createChatHistoryPaginationKeyGetter } from '@/actions/fetch-history';
+import { Toast, type ToastProps } from '@/components/core/toast';
 import { toast as sonnerToast } from 'sonner';
 import { useSearchParams } from 'react-router';
 import { ChatSDKError } from '@/lib/errors';
@@ -20,7 +20,11 @@ import { deleteTrailingMessages } from '@/lib/db/functions';
 import { generateTitleFromUserMessage } from '@/actions/actions';
 //import { Banner } from '@/components/ui/banner';
 
-export const globalStreamingState = {
+function toast(props: Omit<ToastProps, 'id'>) {
+  return sonnerToast.custom(id => <Toast id={id} {...props} />);
+}
+
+const globalStreamingState = {
   messageId: '',
   content: '',
   isStreaming: false,
@@ -133,7 +137,7 @@ export function Chat({
             },
           ],
         });
-      } catch (error) {
+      } catch {
         toast({
           type: 'error',
           description: 'Error saving message',
@@ -188,9 +192,12 @@ export function Chat({
           const { done, value } = await reader.read();
           if (done) break;
 
-          if (value.type === 'text-delta') {
-            // @ts-ignore
-            accumulatedContent += value.textDelta || '';
+          if (
+            value.type === 'text-delta' &&
+            'textDelta' in value &&
+            typeof value.textDelta === 'string'
+          ) {
+            accumulatedContent += value.textDelta;
             globalStreamingState.content = accumulatedContent;
 
             // Throttle UI updates for smoother streaming
@@ -439,7 +446,6 @@ export function Chat({
               stop={stop}
               messages={messages}
               setMessages={setMessages}
-              // @ts-ignore
               sendMessage={sendMessage}
             />
           )}

@@ -3,7 +3,10 @@ schemaVersion: "0.2.0"
 name: openllm-web-factory
 description: >-
   Basic software factory for openllm-web. Turns labelled GitHub issues into
-  reviewed pull requests. A human still merges every PR.
+  reviewed pull requests, and fixes pre-existing lint errors one file a day.
+  Approved PRs merge by themselves only when factory/ci/automerge.sh allows it
+  (small, no protected paths, no migrations, daily limit, kill switch) and the
+  required CI checks pass. Everything else waits for a human.
 
 codeForges:
   - github
@@ -51,6 +54,8 @@ blueprint:
       to:
         - stage: implement
           when: The issue is a well-scoped bug, feature or chore with clear acceptance criteria.
+        - stage: review
+          when: An open factory PR for this issue already exists. Pass its URL.
         - stage: handoff
           when: The issue is a question, is unclear, is too large for one PR, or needs a product decision.
 
@@ -69,7 +74,10 @@ blueprint:
     review:
       worker: reviewer
       inputs: Issue number, acceptance criteria, and pull request URL.
-      outputs: "Verdict 'approve' or 'changes_requested', with a list of concrete findings."
+      outputs: >-
+        Verdict 'approve' or 'changes_requested', with a list of concrete
+        findings. On 'approve', factory/ci/automerge.sh either enables GitHub
+        auto-merge or explains on the PR why a human must merge it.
       prompt:
         file: stages/review.md
       to:
@@ -84,4 +92,15 @@ blueprint:
       worker: foreman
       prompt:
         file: stages/handoff.md
+      to: end
+
+    # Entered only by the lint-ratchet automation (not from triage).
+    ratchet:
+      worker: implementer
+      inputs: One file with pre-existing ESLint errors, and a checked-out branch.
+      outputs: >-
+        The fixed file. factory/ratchet.sh verifies it, opens a PR labelled
+        factory:ratchet, runs the reviewer, and calls factory/ci/automerge.sh.
+      prompt:
+        file: stages/ratchet.md
       to: end

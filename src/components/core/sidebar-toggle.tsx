@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react';
 
-import { type SidebarTrigger, useSidebar } from '@/components/ui/sidebar';
+import type { SidebarTrigger } from '@/components/ui/sidebar';
+import { useSidebar } from '@/hooks/use-sidebar';
 import {
   Tooltip,
   TooltipContent,

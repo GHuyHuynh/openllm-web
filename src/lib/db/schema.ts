@@ -1,31 +1,23 @@
 import Dexie, { type EntityTable } from 'dexie';
-import { z } from 'zod';
 
-const uuidSchema = z.string().uuid();
-const createdAtSchema = z.date();
+export type User = {
+  id: string;
+};
 
-const UserSchema = z.object({
-  id: uuidSchema,
-});
+export type Chat = {
+  id: string;
+  title: string;
+  createdAt: Date;
+  userId: string;
+};
 
-const ChatSchema = z.object({
-  id: uuidSchema,
-  title: z.string(),
-  createdAt: createdAtSchema,
-  userId: uuidSchema,
-});
-
-const MessageSchema = z.object({
-  id: uuidSchema,
-  chatId: uuidSchema,
-  role: z.string().nonempty(),
-  createdAt: createdAtSchema,
-  parts: z.unknown(),
-});
-
-export type User = z.infer<typeof UserSchema>;
-export type Chat = z.infer<typeof ChatSchema>;
-export type DBMessage = z.infer<typeof MessageSchema>;
+export type DBMessage = {
+  id: string;
+  chatId: string;
+  role: string;
+  createdAt: Date;
+  parts?: unknown;
+};
 
 export interface OpenLLMDatabase extends Dexie {
   chat: EntityTable<Chat, 'id'>;

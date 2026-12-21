@@ -1,7 +1,6 @@
-import { createContext, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useUser } from '@/hooks/use-user';
-
-export const UserContext = createContext<string>('');
+import { UserContext } from '@/hooks/use-user-id';
 
 export function UserProvider({ children }: { children: ReactNode }) {
   const userId = useUser();

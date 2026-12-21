@@ -18,7 +18,7 @@ import type { UseChatHelpers } from '@ai-sdk/react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDown } from 'lucide-react';
 import { useScrollToBottom } from '@/hooks/use-scroll-to-bottom';
-import type { ChatMessage } from '@/lib/types';
+import type { ChatMessage, SendChatMessage } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 import { useLocation } from 'react-router';
 import { replaceChatUrl } from '@/lib/chat-url';
@@ -41,7 +41,7 @@ function PureMultimodalInput({
   stop: () => void;
   messages: Array<ChatMessage>;
   setMessages: UseChatHelpers<ChatMessage>['setMessages'];
-  sendMessage: UseChatHelpers<ChatMessage>['sendMessage'];
+  sendMessage: SendChatMessage;
   className?: string;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
