@@ -27,9 +27,7 @@ export function useDocumentTitle() {
       chat?.id === chatId && chat.userId === userId
         ? chat.title?.trim()
         : undefined;
-    // Title generation stores 'Untitled' when it has no title to save.
-    const displayTitle = chatTitle === 'Untitled' ? undefined : chatTitle;
-    title = `${displayTitle || 'New chat'} · OpenLLM`;
+    title = `${chatTitle || 'New chat'} · OpenLLM`;
   } else if (matchPath('/about', pathname)) {
     title = 'About · OpenLLM';
   } else if (matchPath('/contact', pathname)) {
