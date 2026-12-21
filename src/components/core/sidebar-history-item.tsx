@@ -53,13 +53,14 @@ const PureChatItem = ({
             }}
             ref={inputRef}
             value={title}
+            placeholder="Untitled"
             onFocus={e => e.currentTarget.select()}
             onChange={e => setTitle(e.target.value)}
             onBlur={handleSubmitEditTitle}
           />
         ) : (
           <Link to={`/chat/${chat.id}`} onClick={() => setOpenMobile(false)}>
-            <span>{chat.title}</span>
+            <span>{chat.title || 'Untitled'}</span>
           </Link>
         )}
       </SidebarMenuButton>

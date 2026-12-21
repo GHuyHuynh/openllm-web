@@ -18,6 +18,7 @@ import { BASE_URL } from '@/constants/constants';
 import { DataStreamProvider } from '@/components/core/data-stream-provider';
 import { WaveLoaderScreen } from '@/components/ui/wave-loader';
 import { AboutPage } from '@/pages/about/about-page';
+import { useDocumentTitle } from '@/hooks/use-document-title';
 
 interface ProvidersProps {
   children: ReactNode;
@@ -58,6 +59,8 @@ function AppLayout({ children }: { children: React.ReactNode }) {
 }
 
 function AppContent() {
+  useDocumentTitle();
+
   return (
     <>
       {/* Toaster */}
