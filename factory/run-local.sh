@@ -31,6 +31,13 @@ grep -qx '.factory-logs/' "$EXCLUDE" 2>/dev/null || echo '.factory-logs/' >> "$E
 cd "$WT"
 pnpm install --frozen-lockfile >/dev/null
 
+# Commit as the factory bot unless a git identity is already configured.
+if [ -z "$(git config user.name || true)" ]; then
+  export GIT_AUTHOR_NAME="openllm-factory[bot]" GIT_COMMITTER_NAME="openllm-factory[bot]"
+  export GIT_AUTHOR_EMAIL="41898282+github-actions[bot]@users.noreply.github.com"
+  export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+fi
+
 # Worker system prompt = body of workers/<name>/worker.md (after the frontmatter).
 worker_prompt() { awk 'n>=2 {print} /^---$/ && n<2 {n++}' "$FACTORY/workers/$1/worker.md"; }
 
