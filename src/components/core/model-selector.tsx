@@ -38,6 +38,12 @@ export function ModelSelector({
               Multilingual large language model optimized for dialogue use cases
               and summarization tasks.
             </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Your first chat downloads the model files if they aren't already
+              cached. Your browser can reuse the cached files for later chats.
+              A browser with WebGPU runs the model on your device, not on a
+              remote inference server.
+            </p>
           </div>
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
