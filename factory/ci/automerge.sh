@@ -87,6 +87,19 @@ if [ "$runs" -eq 0 ]; then
   [ "$runs" -gt 0 ] || gh workflow run ci.yml -R "$REPO" --ref "$branch"
 fi
 
+# 7b. PRs opened by github-actions[bot] count as outside contributors, so
+#     GitHub holds their pull_request CI runs for approval ("action_required"),
+#     which leaves the required `checks` unresolved. Approve those runs, but
+#     only when the branch lives in this repository (never for forks).
+head_repo=$(gh pr view "$PR" -R "$REPO" --json headRepositoryOwner,headRepository \
+  --jq '"\(.headRepositoryOwner.login)/\(.headRepository.name)"')
+if [ "$head_repo" = "$REPO" ]; then
+  for id in $(gh api "repos/$REPO/actions/runs?head_sha=$sha&status=action_required" --jq '.workflow_runs[].id'); do
+    if gh api -X POST "repos/$REPO/actions/runs/$id/approve" >/dev/null; then echo "automerge: approved held CI run $id"
+    else echo "automerge: could not approve held CI run $id; approve it in the Actions tab" >&2; fi
+  done
+fi
+
 # 8. Hand it to GitHub: merge when the required checks pass.
 gh pr edit "$PR" -R "$REPO" --add-label factory:automerged --remove-label factory:needs-human >/dev/null 2>&1 ||
   gh pr edit "$PR" -R "$REPO" --add-label factory:automerged >/dev/null
