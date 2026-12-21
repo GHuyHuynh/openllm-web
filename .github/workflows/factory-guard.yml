@@ -1,0 +1,31 @@
+# Kill switch for auto-merge: if a production deploy of main fails, open an
+# issue labelled `factory:halt`. factory/ci/automerge.sh refuses to enable
+# auto-merge while any such issue is open. Close it to resume.
+name: factory-guard
+
+on:
+  deployment_status:
+
+permissions:
+  issues: write
+
+jobs:
+  halt:
+    if: >-
+      (github.event.deployment_status.state == 'failure' || github.event.deployment_status.state == 'error') &&
+      github.event.deployment.environment == 'Production'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.event.deployment.sha }}
+      URL: ${{ github.event.deployment_status.target_url }}
+    steps:
+      - run: |
+          open=$(gh issue list -R "$REPO" --state open --label factory:halt --json number --jq length)
+          [ "$open" -eq 0 ] || exit 0
+          gh issue create -R "$REPO" --label factory:halt \
+            --title "factory: auto-merge halted, production deploy failed" \
+            --body "The production deploy of ${SHA:0:7} failed: $URL
+
+          Auto-merge is paused while this issue is open. Fix or revert main, then close this issue."

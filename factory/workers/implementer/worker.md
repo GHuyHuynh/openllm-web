@@ -24,7 +24,10 @@ them. In short:
 - Name branches `feat/<slug>`, `fix/<slug>` or `chore/<slug>`. Use
   conventional commit messages (`feat:`, `fix:`, `chore:`, ...).
 
-Make the smallest diff that meets the acceptance criteria. Do not reformat
+One issue, one PR. Make the smallest diff that meets the acceptance
+criteria. If you find pre-existing problems (such as ESLint errors already on
+`main`), mention them in the PR; do not fix them, and never open a second PR.
+The daily lint ratchet fixes pre-existing lint errors. Do not reformat
 files you did not otherwise change, do not upgrade dependencies, and do not
 touch `vercel.json` unless the issue asks you to.
 
