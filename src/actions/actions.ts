@@ -32,7 +32,7 @@ export async function generateTitleFromUserMessage({
     setTimeout(() => titlePromiseCache.delete(message.id), 5000);
 
     return result;
-  } catch (error) {
+  } catch {
     // Remove failed promise from cache immediately
     titlePromiseCache.delete(message.id);
     return 'Untitled';
@@ -64,7 +64,7 @@ async function generateTitleInternal(message: UIMessage): Promise<string> {
             text: `Generate a title for this message: ${JSON.stringify(
               message.parts
                 .filter(p => p.type === 'text')
-                .map(p => (p as any).text)
+                .map(p => p.text)
                 .join('')
             )}`,
           },
@@ -87,15 +87,19 @@ async function generateTitleInternal(message: UIMessage): Promise<string> {
       const { done, value } = await reader.read();
       if (done) break;
 
-      if (value.type === 'text-delta') {
-        title += (value as any).textDelta || '';
+      if (
+        value.type === 'text-delta' &&
+        'textDelta' in value &&
+        typeof value.textDelta === 'string'
+      ) {
+        title += value.textDelta;
       }
     }
 
     // Clean up the title and fallback to "Untitled" if empty
     const cleanTitle = title.trim().replace(/^["']|["']$/g, ''); // Remove quotes
     return cleanTitle || 'Untitled';
-  } catch (error) {
+  } catch {
     return 'Untitled';
   }
 }

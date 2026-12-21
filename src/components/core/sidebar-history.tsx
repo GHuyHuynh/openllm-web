@@ -17,15 +17,18 @@ import {
   SidebarGroup,
   SidebarGroupContent,
   SidebarMenu,
-  useSidebar,
 } from '@/components/ui/sidebar';
+import { useSidebar } from '@/hooks/use-sidebar';
 import type { Chat } from '@/lib/db/schema';
 import { ChatItem } from '@/components/core/sidebar-history-item';
 import useSWRInfinite from 'swr/infinite';
 import { LoaderIcon } from '@/components/ui/icons';
-import { type GetChatHistoryWithPaginationParams } from '@/actions/fetch-history';
 import { deleteChatAction, editChatTitleAction } from '@/actions/actions';
-import { fetchChatHistory } from '@/actions/fetch-history';
+import {
+  createChatHistoryPaginationKeyGetter,
+  fetchChatHistory,
+  type ChatHistory,
+} from '@/actions/fetch-history';
 
 type GroupedChats = {
   today: Chat[];
@@ -34,13 +37,6 @@ type GroupedChats = {
   lastMonth: Chat[];
   older: Chat[];
 };
-
-export interface ChatHistory {
-  chats: Array<Chat>;
-  hasMore: boolean;
-}
-
-const PAGE_SIZE = 20;
 
 const groupChatsByDate = (chats: Chat[]): GroupedChats => {
   const now = new Date();
@@ -74,41 +70,6 @@ const groupChatsByDate = (chats: Chat[]): GroupedChats => {
     } as GroupedChats
   );
 };
-
-function getChatHistoryPaginationKey(
-  userId: string,
-  pageIndex: number,
-  previousPageData: ChatHistory | null
-): GetChatHistoryWithPaginationParams | null {
-  let defaultGetChatHistoryParams: GetChatHistoryWithPaginationParams = {
-    userId,
-    limit: PAGE_SIZE,
-    startingAfter: null,
-    endingBefore: null,
-  };
-
-  if (previousPageData && previousPageData.hasMore === false) {
-    return null;
-  }
-
-  if (pageIndex === 0) return defaultGetChatHistoryParams;
-
-  if (!previousPageData) return null;
-
-  const firstChatFromPage = previousPageData.chats.at(-1);
-
-  if (!firstChatFromPage) return null;
-
-  return {
-    ...defaultGetChatHistoryParams,
-    endingBefore: firstChatFromPage.id,
-  };
-}
-
-export function createChatHistoryPaginationKeyGetter(userId: string) {
-  return (pageIndex: number, previousPageData: ChatHistory | null) =>
-    getChatHistoryPaginationKey(userId, pageIndex, previousPageData);
-}
 
 export function SidebarHistory({ userId }: { userId: string }) {
   const { setOpenMobile } = useSidebar();

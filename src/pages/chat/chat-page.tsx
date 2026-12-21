@@ -9,14 +9,13 @@ import { WaveLoader } from '@/components/ui/wave-loader';
 
 export function ChatPage() {
   const { id } = useParams<{ id: string }>();
+  const { messages, isLoading, error, chatExists } = useChatMessages(id ?? '');
 
   if (!id) {
     // Redirect to home if no ID is provided
     window.location.href = '/';
     return null;
   }
-
-  const { messages, isLoading, error, chatExists } = useChatMessages(id);
 
   if (isLoading) {
     return (

@@ -8,8 +8,8 @@ import {
   SidebarFooter,
   SidebarHeader,
   SidebarMenu,
-  useSidebar,
 } from '@/components/ui/sidebar';
+import { useSidebar } from '@/hooks/use-sidebar';
 import {
   Tooltip,
   TooltipContent,
