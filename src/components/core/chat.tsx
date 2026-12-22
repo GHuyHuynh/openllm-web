@@ -18,7 +18,7 @@ import { WebLLMChatTransport } from '@/ai-module/webllm-transport';
 import { onEngineProgress } from '@/ai-module/webllm-engine';
 import {
   saveMessages,
-  saveChat,
+  saveUserMessage,
   getChatById,
   updateChatById,
 } from '@/lib/db/queries';
@@ -92,17 +92,15 @@ export function Chat({
 
   const sendMessage = useCallback(
     async (message: ChatMessage, options?: { history?: ChatMessage[] }) => {
-      if (activeSend.current) return;
+      if (message.role !== 'user' || activeSend.current) return;
       const controller = new AbortController();
       const { signal } = controller;
       const request = { controller, saving: true };
       activeSend.current = request;
 
       // An edit supplies the history that precedes the edited message.
-      const currentMessages = [
-        ...(options?.history ?? messagesRef.current),
-        message,
-      ];
+      const previousMessages = options?.history ?? messagesRef.current;
+      const currentMessages = [...previousMessages, message];
       messagesRef.current = currentMessages;
       setMessages(currentMessages);
       setStatus('submitted');
@@ -110,27 +108,20 @@ export function Chat({
       const historyKey = unstable_serialize(
         createChatHistoryPaginationKeyGetter(userId)
       );
-      let isNewChat = false;
+      let isNewChat: boolean;
       try {
-        const existingChat = await getChatById({ id });
-        isNewChat = !existingChat && message.role === 'user';
-        if (isNewChat) {
-          await saveChat({ id, userId, title: '' });
-        }
-
-        const saved = await saveMessages({
-          messages: [
-            {
-              id: message.id,
-              role: message.role,
-              parts: message.parts,
-              createdAt: new Date(),
-              chatId: id,
-            },
-          ],
+        isNewChat = await saveUserMessage({
+          userId,
+          message: {
+            id: message.id,
+            parts: message.parts,
+            createdAt: new Date(),
+            chatId: id,
+          },
         });
-        if (!saved) controller.abort();
       } catch {
+        messagesRef.current = previousMessages;
+        setMessages(previousMessages);
         toast({
           type: 'error',
           description: 'Error saving message',
@@ -148,6 +139,7 @@ export function Chat({
         error: error => console.error('Failed to watch chat deletion:', error),
       });
 
+      const assistantMessageId = uuidv4();
       try {
         if (isNewChat) void mutate(historyKey);
         signal.throwIfAborted();
@@ -165,7 +157,6 @@ export function Chat({
         }
 
         signal.throwIfAborted();
-        const assistantMessageId = uuidv4();
         const stream = await transport.sendMessages({
           trigger: 'submit-message',
           chatId: id,
@@ -251,6 +242,13 @@ export function Chat({
 
         console.log('Error caught in chat component:', error);
 
+        const replaceFailedReply = (errorMessage: ChatMessage) => {
+          setMessages(prev => [
+            ...prev.filter(msg => msg.id !== assistantMessageId),
+            errorMessage,
+          ]);
+        };
+
         if (error instanceof ChatSDKError) {
           console.log(
             'ChatSDKError detected:',
@@ -272,8 +270,7 @@ export function Chat({
             ],
           };
 
-          // Add the error message to the chat
-          setMessages(prev => [...prev, errorMessage]);
+          replaceFailedReply(errorMessage);
 
           // Save the error message to the database
           try {
@@ -314,8 +311,7 @@ export function Chat({
             ],
           };
 
-          // Add the error message to the chat
-          setMessages(prev => [...prev, errorMessage]);
+          replaceFailedReply(errorMessage);
 
           toast({
             type: 'error',

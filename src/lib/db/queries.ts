@@ -19,38 +19,31 @@ export async function getUserById({ id }: { id: string }) {
   }
 }
 
-export async function saveChat({
-  id,
+export async function saveUserMessage({
   userId,
-  title,
+  message,
 }: {
-  id: string;
   userId: string;
-  title: string;
+  message: Omit<DBMessage, 'role'>;
 }) {
   try {
-    return await db.chat.add({
-      id,
-      createdAt: new Date(),
-      userId,
-      title,
+    return await db.transaction('rw', db.chat, db.message, async () => {
+      const id = message.chatId;
+      const isNewChat = !(await db.chat.get(id));
+      if (isNewChat) {
+        await db.chat.add({
+          id,
+          userId,
+          title: '',
+          createdAt: message.createdAt,
+        });
+      }
+      await db.message.add({ ...message, role: 'user' });
+      return isNewChat;
     });
   } catch (error) {
-    // If the chat already exists, that's okay - just return success
-    if (
-      error &&
-      typeof error === 'object' &&
-      'name' in error &&
-      error.name === 'ConstraintError'
-    ) {
-      return; // Chat already exists, which is fine
-    }
-    throw new ChatSDKError(
-      'bad_request:database',
-      `Failed to save chat: ${
-        error instanceof Error ? error.message : 'Unknown error'
-      }`
-    );
+    console.error(error);
+    throw new ChatSDKError('bad_request:database', 'Failed to save message');
   }
 }
 
