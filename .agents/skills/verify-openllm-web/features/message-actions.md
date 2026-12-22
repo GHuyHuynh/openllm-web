@@ -11,15 +11,18 @@ A user can edit a message they sent, which removes everything after it and asks 
 
 ## How to get to it (user POV)
 
-- Hover a sent message and choose the pencil button to its left.
+- On a touch screen, tap the pencil to the left of a sent message. With a mouse, hover the message to reveal the pencil, then click it. With a keyboard, Tab to the pencil to reveal it, then press Enter.
 - In the editor, choose `Send` or press Enter; choose `Cancel` or press Escape.
 - Choose the copy button under a reply.
 
 ## Driving it with verify.mjs
 
-Preconditions: one chat with two exchanges. Send `First question` and `Second question` as in [Send a message](./send-message.md), waiting for each reply.
+- **Open the editor on touch.** With `$V launch --touch`, send `First question` as in [Send a message](./send-message.md) and wait for the reply. Before touching the pencil, run `$V ab eval 'getComputedStyle(document.querySelector("[data-testid=message-edit-button]")).opacity'` and expect `1`. Save `message-actions/touch-pencil-visible` proof, run `$V ab tap '[data-testid=message-edit-button]'`, and confirm the editor holds `First question`. Save `message-actions/touch-editor-prefilled` proof.
 
-- **Open the editor.** Run `$V ab hover '[data-testid=message-edit-button]'`. The pencil beside the first message fades in. Then run `$V ab find first '[data-testid=message-edit-button]' click`. The editor holds `First question`.
+For the remaining steps, use plain `$V launch`. Send `First question` and `Second question`, waiting for each reply.
+
+- **Open the editor with a mouse.** Move the pointer away with `$V ab mouse move 0 0`. Check the first pencil's opacity as above; expect `0`. Save `message-actions/desktop-pencil-at-rest` proof. Run `$V ab hover '[data-testid=message-user]:first-of-type [data-testid=message-content]'`. Wait for the first pencil's opacity to reach `1` and save `message-actions/desktop-pencil-hovered` proof. Click it with `$V ab find first '[data-testid=message-edit-button]' click` and confirm the editor holds `First question`.
+- **Open the editor with a keyboard.** With the editor closed, reload and keep the pointer away from the messages. Press Tab until the first pencil is focused (`$V ab eval 'document.activeElement === document.querySelector("[data-testid=message-edit-button]")'` returns `true`). Its opacity should be `1` without hovering. Save `message-actions/desktop-pencil-keyboard-focused` proof, press Enter, and confirm the editor holds `First question`. Save `message-actions/desktop-keyboard-editor-prefilled` proof.
 - **Cancel.** Run `$V ab fill '[data-testid=message-editor]' 'Discard me'` and `$V ab press Escape`. The message still reads `First question`. Repeat with `$V ab find role button click --name Cancel`.
 - **Edit and send.** Open the editor again, fill `Edited question`, and run `$V ab click '[data-testid=message-editor-send-button]'`. Wait with `$V ab wait --fn 'document.querySelectorAll("[data-testid=message-user]").length === 1 && document.querySelectorAll("[data-testid=message-assistant]").length === 1'`. Only `Edited question` and one new reply remain.
 - **Confirm storage.** Reload. The screen is the same, and `$V db` has exactly two messages for the chat, with no `First question` or `Second question`.
@@ -28,8 +31,7 @@ Preconditions: one chat with two exchanges. Send `First question` and `Second qu
 
 ## Gotchas
 
-- The pencil is invisible until you hover the message. It exists in the page the whole time, so a click can succeed without proving that a user could see it. Hover first and screenshot. Launch tells Chrome that a mouse is present; without that, headless Chrome never shows the pencil.
-- **Known defect: no pencil on touch screens.** Under `$V launch --touch` the pencil keeps opacity 0, so a phone user cannot see it. Check with `$V ab eval 'getComputedStyle(document.querySelector("[data-testid=message-edit-button]")).opacity'`.
+- A click or tap can succeed even when the pencil is invisible. Check opacity and capture proof before activating it.
 - The copy button has no accessible name or test id. It is the only button inside a reply.
 - The toast proves that the app reported success. It does not prove the clipboard contents.
 - Editing while a reply is still streaming is refused with `Wait for the current response to finish first.` To reach it, use `$V launch --webgpu`, send `Hi`, and edit it while `Hmm...` shows. Keep the message short: the loading notice covers the pencil of a longer one.
