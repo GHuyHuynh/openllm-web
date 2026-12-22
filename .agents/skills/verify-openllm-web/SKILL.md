@@ -1,0 +1,113 @@
+---
+name: verify-openllm-web
+description: Launch and drive the real openllm-web app (the OpenLLM browser chat UI) in an isolated browser, and capture proof of behavior. Use after changing anything under src/ or index.html, or when asked to verify, reproduce, screenshot or test chat, history, message editing, the model card, themes or pages.
+---
+
+# Verify openllm-web
+
+OpenLLM is a single-page web app served by Vite. There is no backend: chats live in the browser's IndexedDB (`openllm-db`), and Llama 3.2 1B runs in the page on WebGPU. You drive it with `agent-browser` through one helper. Run every command from the repo root:
+
+```bash
+V=.agents/skills/verify-openllm-web/scripts/verify.mjs
+```
+
+`src/bench` (`/bench.html`) is a secondary developer surface. It is not covered here.
+
+## Launch
+
+Needs Node 22+, `pnpm`, `agent-browser` on `PATH`, and Chrome.
+
+```bash
+pnpm install --frozen-lockfile   # only if node_modules is missing
+$V launch                        # no WebGPU: fast, no download
+$V launch --webgpu               # software GPU: loads the real model, too slow to answer
+```
+
+Launch starts Vite on `http://127.0.0.1:5391`, waits until its dependencies have settled, opens a new browser profile, and prints `READY` once the chat input is on screen. The app creates its own database and user. There are no migrations, seed data, env vars or logins.
+
+Choose the mode by what you must prove:
+
+| Mode | Sending a message gives | Use for |
+| --- | --- | --- |
+| `launch` | A saved "Service Error" reply, because there is no GPU adapter | Everything except model output: history, editing, titles, theme, pages |
+| `launch --webgpu` | A real model download, then a wait with no answer | Download progress, Stop before an answer |
+
+The error reply is the app's real behavior in a browser without WebGPU. It is not a mock. It never proves that inference works.
+
+**Neither mode can prove a model answer.** The software GPU downloaded and loaded the model (about 700 MB, 6.5 minutes), then produced nothing in 9 minutes with 1.6 CPU cores busy. Streaming, generated titles and a finished answer need Chrome with a hardware GPU, which this helper does not drive. If your change touches them, report them as not verified. Each `--webgpu` run starts with an empty profile, so it downloads the model again.
+
+**Isolation.** Each run has its own server, port, profile and browser session. For a second instance, set both variables on every command: `VERIFY_RUN=second VERIFY_PORT=5392 $V launch`. Launch refuses a run name or port that is in use. Never drive port 5173: that is the user's own `pnpm dev`.
+
+## Doctor
+
+```bash
+$V doctor
+```
+
+Read-only. Exits 0 only if the server process is the one launch started, it serves this checkout, the page has rendered, and the WebGPU adapter matches the launch mode. Run it before the first drive and whenever something looks wrong. If it fails, run `cleanup`, then `launch`.
+
+## Drive
+
+```bash
+$V ab <agent-browser arguments>  # any agent-browser command, in this run's session
+$V db                            # dump chats, messages and user from IndexedDB
+```
+
+Common steps:
+
+```bash
+$V ab snapshot -i
+$V ab fill '[data-testid=multimodal-input]' 'Hello'
+$V ab press Enter
+$V ab wait --text 'Service Error' --timeout 8000
+```
+
+Stable handles:
+
+| Target | Handle |
+| --- | --- |
+| Message box, send, stop | `[data-testid=multimodal-input]`, `[data-testid=send-button]`, `[data-testid=stop-button]` |
+| Suggested prompts | `[data-testid=suggested-actions]` |
+| Messages | `[data-testid=message-user]`, `[data-testid=message-assistant]` |
+| Edit a message | `[data-testid=message-edit-button]`, `[data-testid=message-editor]`, `[data-testid=message-editor-send-button]` |
+| Sidebar toggle | `[data-testid=sidebar-toggle-button]` |
+| Chat rows in the sidebar | `a[href^="/chat/"]` |
+| Model card | `[data-testid=model-selector]` |
+| Page menu (no accessible name) | `button:has(svg.lucide-menu)` |
+| New chat, theme | `find role button click --name New`, `find role button click --name "Toggle theme"` |
+
+- Wait for text or a selector, never a fixed time. The document title updates just after navigation, so wait on it: `$V ab wait --fn 'document.title === "About · OpenLLM"'`.
+- The sidebar starts closed but its contents stay in the accessibility tree. Open it before you click in it.
+- `agent-browser` has no `:has-text()`. Use `find role ... --name`.
+
+Read the [feature map](features/README.md), then the file for the feature you changed. Drive every entry point it lists.
+
+## Evidence
+
+```bash
+$V proof <feature>/<step>        # for example: $V proof chat-history/renamed
+```
+
+Writes `<step>.png`, `<step>.aria.txt`, and `<step>.state.json` (URL, title, theme and full database) to `/tmp/openllm-verify-evidence/<id>/<feature>/`. Launch prints the exact directory (it follows `$TMPDIR` if set). Reusing a step name overwrites that step.
+
+A proof must:
+
+- Use the path a user takes: clicks, typing and URLs. Do not write to IndexedDB or localStorage, and do not call app modules from `eval`.
+- Capture the state before and after the action, not only the final screen.
+- Check the side effect in `state.json` as well as the screen. After a mutation, reload and look again.
+- Say which mode it ran in. An error reply is not proof of a model answer.
+- Include `$V ab errors` output. Expected: empty. In no-WebGPU mode, `$V ab console` logs `ChatSDKError detected` for each message.
+
+## Cleanup
+
+```bash
+$V cleanup                       # stop this run's browser and server, delete its profile
+```
+
+Cleanup stops only the recorded server and this run's browser session. It keeps the evidence. Run it after failed attempts too. Never use `pkill` or `agent-browser close --all`: the user may have other servers and browsers open.
+
+## Troubleshooting
+
+- **Blank page, no errors, reloading does not help.** The browser cached an outdated `main.tsx`: `index.html` loads it with `?v=BUILD_TIMESTAMP`, and Vite marks that response immutable. Run `cleanup`, then `launch`. This can happen if you change dependencies during a run.
+- **`Port 5391 is already in use`.** Another run or program owns it. Use `VERIFY_RUN` and `VERIFY_PORT`; do not kill the owner.
+- **`dependencies did not settle`.** Usually an import that does not resolve. Run `pnpm build` to see the error.
