@@ -1,26 +1,21 @@
 import { Chat } from '@/components/core/chat';
 import { v4 as uuidv4 } from 'uuid';
 import { DataStreamHandler } from '@/components/core/data-stream-handler';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useLocation } from 'react-router';
 
-export function HomePage() {
-  const location = useLocation();
-  const [chatKey, setChatKey] = useState(() => uuidv4());
-  const [chatId, setChatId] = useState(() => uuidv4());
+function HomeChat() {
+  const [id] = useState(() => uuidv4());
+  return <Chat id={id} initialMessages={[]} isReadonly={false} />;
+}
 
-  // Reset chat when URL changes back to root
-  useEffect(() => {
-    if (location.pathname === '/') {
-      const newId = uuidv4();
-      setChatKey(newId);
-      setChatId(newId);
-    }
-  }, [location.pathname, location.key]); // location.key changes on navigation
+export function HomePage() {
+  const { key } = useLocation();
 
   return (
     <>
-      <Chat key={chatKey} id={chatId} initialMessages={[]} isReadonly={false} />
+      {/* A router visit starts a new chat; replacing the browser URL does not. */}
+      <HomeChat key={key} />
       <DataStreamHandler />
     </>
   );

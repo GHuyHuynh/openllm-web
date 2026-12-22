@@ -8,7 +8,7 @@ import { unstable_serialize } from 'swr/infinite';
 import { createChatHistoryPaginationKeyGetter } from '@/actions/fetch-history';
 import { Toast, type ToastProps } from '@/components/core/toast';
 import { toast as sonnerToast } from 'sonner';
-import { useSearchParams } from 'react-router';
+import { useLocation } from 'react-router';
 import { ChatSDKError } from '@/lib/errors';
 import { v4 as uuidv4 } from 'uuid';
 import { useUserId } from '@/hooks/use-user-id';
@@ -392,23 +392,21 @@ export function Chat({
     []
   );
 
-  const [searchParams] = useSearchParams();
-  const query = searchParams.get('query');
-
-  const [hasAppendedQuery, setHasAppendedQuery] = useState(false);
+  const { search } = useLocation();
 
   useEffect(() => {
-    if (query && !hasAppendedQuery) {
-      sendMessage({
-        id: uuidv4(),
-        role: 'user' as const,
-        parts: [{ type: 'text', text: query }],
-      });
+    // React Router can still expose the query after the browser URL consumes it.
+    if (search !== window.location.search) return;
+    const query = new URLSearchParams(search).get('query');
+    if (!query) return;
 
-      setHasAppendedQuery(true);
-      replaceChatUrl(id);
-    }
-  }, [query, sendMessage, hasAppendedQuery, id]);
+    replaceChatUrl(id);
+    void sendMessage({
+      id: uuidv4(),
+      role: 'user',
+      parts: [{ type: 'text', text: query }],
+    });
+  }, [search, sendMessage, id]);
 
   return (
     <>
