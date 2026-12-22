@@ -192,12 +192,8 @@ export function Chat({
           const { done, value } = await reader.read();
           if (done) break;
 
-          if (
-            value.type === 'text-delta' &&
-            'textDelta' in value &&
-            typeof value.textDelta === 'string'
-          ) {
-            accumulatedContent += value.textDelta;
+          if (value.type === 'text-delta') {
+            accumulatedContent += value.delta;
             globalStreamingState.content = accumulatedContent;
 
             // Throttle UI updates for smoother streaming

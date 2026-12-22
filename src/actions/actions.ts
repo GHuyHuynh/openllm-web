@@ -87,12 +87,8 @@ async function generateTitleInternal(message: UIMessage): Promise<string> {
       const { done, value } = await reader.read();
       if (done) break;
 
-      if (
-        value.type === 'text-delta' &&
-        'textDelta' in value &&
-        typeof value.textDelta === 'string'
-      ) {
-        title += value.textDelta;
+      if (value.type === 'text-delta') {
+        title += value.delta;
       }
     }
 

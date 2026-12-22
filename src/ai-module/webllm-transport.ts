@@ -1,9 +1,9 @@
-import type { UIMessage } from '@ai-sdk/react';
 import type {
+  UIMessage,
   UIMessageChunk,
   ChatRequestOptions,
   ChatTransport,
-} from 'ai-latest';
+} from 'ai';
 import { ChatSDKError } from '@/lib/errors';
 import { getEngine, hasWebGPU } from './webllm-engine';
 
@@ -73,8 +73,8 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
               controller.enqueue({
                 type: 'text-delta',
                 id,
-                textDelta: delta,
-              } as unknown as UIMessageChunk);
+                delta,
+              });
             }
           }
           if (started) controller.enqueue({ type: 'text-end', id });

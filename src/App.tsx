@@ -30,7 +30,10 @@ function Providers({ children }: ProvidersProps) {
       <ThemeProvider>
         <ErrorBoundary
           fallbackRender={({ error, resetErrorBoundary }) => (
-            <ErrorPage error={error} resetError={resetErrorBoundary} />
+            <ErrorPage
+              error={error instanceof Error ? error : undefined}
+              resetError={resetErrorBoundary}
+            />
           )}
         >
           <Suspense fallback={<WaveLoaderScreen />}>
