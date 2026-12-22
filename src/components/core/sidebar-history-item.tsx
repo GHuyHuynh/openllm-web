@@ -16,7 +16,6 @@ import { memo, useRef, useState } from 'react';
 import { type Chat } from '@/lib/db/schema';
 import { PencilIcon } from 'lucide-react';
 import { Input } from '../ui/input';
-import { getChatIdFromUrl } from '@/lib/chat-url';
 
 const PureChatItem = ({
   chat,
@@ -60,24 +59,7 @@ const PureChatItem = ({
             onBlur={handleSubmitEditTitle}
           />
         ) : (
-          <Link
-            to={`/chat/${chat.id}`}
-            onClick={event => {
-              // A first send updates the browser URL without changing the router visit.
-              // Do not remount that chat when its own sidebar row is selected.
-              if (
-                getChatIdFromUrl() === chat.id &&
-                event.button === 0 &&
-                !event.metaKey &&
-                !event.ctrlKey &&
-                !event.shiftKey &&
-                !event.altKey
-              ) {
-                event.preventDefault();
-              }
-              setOpenMobile(false);
-            }}
-          >
+          <Link to={`/chat/${chat.id}`} onClick={() => setOpenMobile(false)}>
             <span>{chat.title || 'Untitled'}</span>
           </Link>
         )}

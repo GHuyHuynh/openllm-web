@@ -109,7 +109,7 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
           if (!cancelled) {
             controller.enqueue({
               type: 'error',
-              errorText: error instanceof Error ? error.message : String(error),
+              errorText: (error as Error).message,
             });
           }
         } finally {

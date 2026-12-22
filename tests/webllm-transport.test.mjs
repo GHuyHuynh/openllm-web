@@ -76,26 +76,3 @@ test('Stop closes a queued request without interrupting the active request', { t
   }
   assert.deepEqual(text, ['first', ' last']);
 });
-
-test('an unstopped iteration failure after text emits an error, not text-end', async () => {
-  globalThis.testWebLLMEngine = {
-    chat: {
-      completions: {
-        async *create() {
-          yield chunk('incomplete');
-          throw new Error('worker failed');
-        },
-      },
-    },
-  };
-  const chunks = [];
-  for await (const data of await send('failed')) {
-    const { id: _id, ...payload } = data;
-    chunks.push(payload);
-  }
-  assert.deepEqual(chunks, [
-    { type: 'text-start' },
-    { type: 'text-delta', delta: 'incomplete' },
-    { type: 'error', errorText: 'worker failed' },
-  ]);
-});

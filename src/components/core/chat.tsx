@@ -1,5 +1,5 @@
 import { type ChatMessage } from '@/lib/types';
-import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useSWRConfig } from 'swr';
 import { liveQuery } from 'dexie';
 import { ChatHeader } from '@/components/core/chat-header';
@@ -13,6 +13,7 @@ import { useLocation } from 'react-router';
 import { ChatSDKError } from '@/lib/errors';
 import { v4 as uuidv4 } from 'uuid';
 import { useUserId } from '@/hooks/use-user-id';
+import { getChatSession, type ChatSnapshot } from '@/hooks/use-chat-session';
 import { replaceChatUrl } from '@/lib/chat-url';
 import { WebLLMChatTransport } from '@/ai-module/webllm-transport';
 import { onEngineProgress } from '@/ai-module/webllm-engine';
@@ -30,24 +31,24 @@ function toast(props: Omit<ToastProps, 'id'>) {
   return sonnerToast.custom(id => <Toast id={id} {...props} />);
 }
 
-const globalStreamingState = {
-  messageId: '',
-  content: '',
-  isStreaming: false,
-};
+const transport = new WebLLMChatTransport();
+const emptyMessages: ChatMessage[] = [];
 
 export function Chat({
   id,
-  initialMessages,
+  initialMessages = emptyMessages,
+  snapshot,
   isReadonly,
 }: {
   id: string;
-  initialMessages: ChatMessage[];
+  initialMessages?: ChatMessage[];
+  snapshot: ChatSnapshot | undefined;
   isReadonly: boolean;
 }) {
   const { mutate } = useSWRConfig();
   const userId = useUserId();
   const [input, setInput] = useState<string>('');
+  const { messages = initialMessages, status = 'ready' } = snapshot ?? {};
 
   useEffect(
     () =>
@@ -67,43 +68,21 @@ export function Chat({
     []
   );
 
-  const transport = useMemo(() => {
-    return new WebLLMChatTransport({
-      onStreamingUpdate: (messageId: string, content: string) => {
-        globalStreamingState.messageId = messageId;
-        globalStreamingState.content = content;
-        globalStreamingState.isStreaming = true;
-      },
-      onStreamingEnd: () => {
-        globalStreamingState.isStreaming = false;
-      },
-    });
-  }, []);
-
-  const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
-  const [status, setStatus] = useState<'ready' | 'submitted' | 'streaming'>(
-    'ready'
-  );
-  const messagesRef = useRef(messages);
-  const activeSend = useRef<{
-    controller: AbortController;
-    saving: boolean;
-  } | null>(null);
-
   const sendMessage = useCallback(
     async (message: ChatMessage, options?: { history?: ChatMessage[] }) => {
-      if (message.role !== 'user' || activeSend.current) return;
+      if (message.role !== 'user') return;
+      const session = getChatSession(id);
+      if (session.request) return;
       const controller = new AbortController();
       const { signal } = controller;
       const request = { controller, saving: true };
-      activeSend.current = request;
+      session.request = request;
 
       // An edit supplies the history that precedes the edited message.
-      const previousMessages = options?.history ?? messagesRef.current;
+      const previousMessages =
+        options?.history ?? session.snapshot?.messages ?? initialMessages;
       const currentMessages = [...previousMessages, message];
-      messagesRef.current = currentMessages;
-      setMessages(currentMessages);
-      setStatus('submitted');
+      session.update(currentMessages, 'submitted');
 
       const historyKey = unstable_serialize(
         createChatHistoryPaginationKeyGetter(userId)
@@ -120,14 +99,11 @@ export function Chat({
           },
         });
       } catch {
-        messagesRef.current = previousMessages;
-        setMessages(previousMessages);
+        session.finish(request, previousMessages);
         toast({
           type: 'error',
           description: 'Error saving message',
         });
-        activeSend.current = null;
-        setStatus('ready');
         return;
       }
       request.saving = false;
@@ -171,69 +147,38 @@ export function Chat({
         let lastUpdateTime = 0;
         const UPDATE_THROTTLE = 1; // Adjust this value to control the update frequency
 
+        const showReply = () => {
+          const reply: ChatMessage = {
+            id: assistantMessageId,
+            role: 'assistant',
+            parts: [{ type: 'text', text: accumulatedContent }],
+          };
+          session.update([...currentMessages, reply], 'streaming');
+          return reply;
+        };
+
         while (true) {
           const { done, value } = await reader.read();
           if (done || signal.aborted) break;
-          if (value.type === 'error') {
-            throw new ChatSDKError('offline:chat', value.errorText);
-          }
 
+          // As before, a stream error chunk ends generation without replacing
+          // the text received so far with a Service Error.
           if (value.type === 'text-delta' && value.delta) {
-            if (!accumulatedContent) {
-              setMessages(prev => [
-                ...prev,
-                {
-                  id: assistantMessageId,
-                  role: 'assistant',
-                  parts: [{ type: 'text', text: value.delta }],
-                },
-              ]);
-              setStatus('streaming');
-              globalStreamingState.messageId = assistantMessageId;
-            }
             accumulatedContent += value.delta;
-            globalStreamingState.content = accumulatedContent;
-
-            // Throttle UI updates for smoother streaming
             const now = Date.now();
             if (now - lastUpdateTime > UPDATE_THROTTLE) {
-              setMessages(current =>
-                current.map(msg =>
-                  msg.id === assistantMessageId
-                    ? {
-                        ...msg,
-                        parts: [{ type: 'text', text: accumulatedContent }],
-                      }
-                    : msg
-                )
-              );
+              showReply();
               lastUpdateTime = now;
             }
           }
         }
 
         // Keep any text already streamed, but never create an empty reply on Stop.
-        if (!accumulatedContent) return;
+        if (signal.aborted && !accumulatedContent) return;
 
-        // Final update to ensure all content is displayed
-        setMessages(current =>
-          current.map(msg =>
-            msg.id === assistantMessageId
-              ? { ...msg, parts: [{ type: 'text', text: accumulatedContent }] }
-              : msg
-          )
-        );
-
+        const reply = showReply();
         await saveMessages({
-          messages: [
-            {
-              id: assistantMessageId,
-              role: 'assistant',
-              parts: [{ type: 'text', text: accumulatedContent }],
-              createdAt: new Date(),
-              chatId: id,
-            },
-          ],
+          messages: [{ ...reply, createdAt: new Date(), chatId: id }],
         });
 
         void mutate(historyKey);
@@ -242,11 +187,10 @@ export function Chat({
 
         console.log('Error caught in chat component:', error);
 
-        const replaceFailedReply = (errorMessage: ChatMessage) => {
-          setMessages(prev => [
-            ...prev.filter(msg => msg.id !== assistantMessageId),
-            errorMessage,
-          ]);
+        const appendError = (errorMessage: ChatMessage) => {
+          const { messages = currentMessages, status = 'submitted' } =
+            session.snapshot ?? {};
+          session.update([...messages, errorMessage], status);
         };
 
         if (error instanceof ChatSDKError) {
@@ -270,9 +214,10 @@ export function Chat({
             ],
           };
 
-          replaceFailedReply(errorMessage);
+          appendError(errorMessage);
 
           // Save the error message to the database
+          request.saving = true;
           try {
             await saveMessages({
               messages: [
@@ -311,7 +256,7 @@ export function Chat({
             ],
           };
 
-          replaceFailedReply(errorMessage);
+          appendError(errorMessage);
 
           toast({
             type: 'error',
@@ -321,28 +266,27 @@ export function Chat({
       } finally {
         chatWatch.unsubscribe();
         // A stopped send may finish after a follow-up has already started.
-        if (activeSend.current === request) {
-          activeSend.current = null;
-          setStatus('ready');
-          globalStreamingState.isStreaming = false;
-        }
+        session.finish(request);
       }
     },
-    [id, userId, transport, mutate]
+    [id, userId, initialMessages, mutate]
   );
 
   const stop = useCallback(() => {
-    const request = activeSend.current;
-    request?.controller.abort();
-    // Finish saving the user message before allowing another send.
-    if (request?.saving) return;
-    activeSend.current = null;
-    setStatus('ready');
-    globalStreamingState.isStreaming = false;
-  }, []);
+    const session = getChatSession(id);
+    const { request } = session;
+    if (!request) return;
+    request.controller.abort();
+    // Ready immediately during model loading; let writes and streamed text
+    // finish saving before allowing a follow-up or edit.
+    if (!request.saving && session.snapshot?.status === 'submitted') {
+      session.finish(request);
+    }
+  }, [id]);
 
   // Messages are memoised and only re-render when their own content changes,
   // so editMessage reads the latest state through refs instead of a closure.
+  const messagesRef = useRef(messages);
   const statusRef = useRef(status);
   const sendMessageRef = useRef(sendMessage);
   useEffect(() => {
@@ -438,7 +382,6 @@ export function Chat({
               status={status}
               stop={stop}
               messages={messages}
-              setMessages={setMessages}
               sendMessage={sendMessage}
             />
           )}

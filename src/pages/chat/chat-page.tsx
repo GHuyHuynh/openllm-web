@@ -2,6 +2,7 @@ import { useParams } from 'react-router';
 import { Chat } from '@/components/core/chat';
 import { DataStreamHandler } from '@/components/core/data-stream-handler';
 import { useChatMessages } from '@/hooks/use-chat-messages';
+import { useChatSession } from '@/hooks/use-chat-session';
 import { validate as uuidValidate } from 'uuid';
 import { ChatNotFoundPage } from '@/pages/error/chat-not-found-page';
 import { ErrorPage } from '@/pages/error/error-page';
@@ -9,6 +10,7 @@ import { WaveLoader } from '@/components/ui/wave-loader';
 
 export function ChatPage() {
   const { id } = useParams<{ id: string }>();
+  const snapshot = useChatSession(id ?? '');
   const { messages, isLoading, error, chatExists } = useChatMessages(id ?? '');
 
   if (!id) {
@@ -44,7 +46,13 @@ export function ChatPage() {
 
   return (
     <>
-      <Chat key={id} id={id} initialMessages={messages} isReadonly={false} />
+      <Chat
+        key={id}
+        id={id}
+        initialMessages={messages}
+        snapshot={snapshot}
+        isReadonly={false}
+      />
       <DataStreamHandler />
     </>
   );
