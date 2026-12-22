@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/warpdotdev/open-factory-spec/main/schemas/runner.schema.json
 description: >-
-  Linux sandbox with Node 22, pnpm, gh and pi 1.10.0 signed in to the ChatGPT
+  Linux sandbox with Node 22, pnpm, gh, Chrome, agent-browser and pi 1.10.0 signed in to the ChatGPT
   subscription (provider openai, model gpt-6.2-sol), matching the maintainer's
   local pi setup.
 instanceShape:
@@ -17,6 +17,9 @@ setupCommands:
   - (type gh >/dev/null 2>&1) || (apt-get update && apt-get install -y gh)
   # Same pi build as the maintainer's machine.
   - npm install -g @earendil-works/pi-coding-agent@1.10.0
+  # Chrome and its driver, for .agents/skills/verify-openllm-web.
+  - (type google-chrome >/dev/null 2>&1) || (curl -fsSLo /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb && apt-get install -y /tmp/chrome.deb)
+  - npm install -g agent-browser@0.45.0
   # ChatGPT-subscription OAuth credentials, from the PI_AUTH_JSON secret.
   - factory/ci/pi-login.sh restore
   - pi auth check --provider openai

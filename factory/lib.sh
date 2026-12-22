@@ -44,7 +44,7 @@ worker_prompt() { awk 'n>=2 {print} /^---$/ && n<2 {n++}' "$FACTORY/workers/$1/w
 
 # run_stage <worker> <stage> <thinking> <session: id|none> <context> <final-line instruction>
 run_stage() {
-  local worker=$1 stage=$2 thinking=$3 session=$4 context=$5 final=$6 log
+  local worker=$1 stage=$2 thinking=$3 session=$4 context=$5 final=$6 log rc=0
   log="$LOGS/$(date +%H%M%S)-$stage.log"
   local session_args=(--no-session)
   [ "$session" != none ] && session_args=(--session-id "$session")
@@ -56,7 +56,25 @@ run_stage() {
 Repository: $REPO. Working directory: $WT
 $context
 
-End your reply with exactly one final line: $final" | tee "$log"
+End your reply with exactly one final line: $final" | tee "$log" || rc=$?
+  collect_proof "$stage" >&2
+  return "$rc"
+}
+
+# collect_proof <stage>: stop any app instance the stage left running, and move
+# its screenshots and state dumps next to the stage logs, which CI uploads.
+collect_proof() {
+  local helper=.agents/skills/verify-openllm-web/scripts/verify.mjs id dir
+  id=$(printf %s "$(cd "$WT" && pwd -P)" | sha1sum | cut -c1-8)
+  for dir in "${TMPDIR:-/tmp}/openllm-verify/$id"-*; do
+    [ -d "$dir" ] || continue
+    VERIFY_RUN=${dir##*/"$id"-} node "$WT/$helper" cleanup || true
+  done
+  for dir in "${TMPDIR:-/tmp}/openllm-verify-evidence/$id"-*; do
+    [ -d "$dir" ] || continue
+    mkdir -p "$LOGS/proof"
+    mv "$dir" "$LOGS/proof/$(date +%H%M%S)-$1-${dir##*/"$id"-}"
+  done
 }
 
 # last_tag <TAG>: reads stage output on stdin, prints the value of the last "TAG: value" line.

@@ -21,6 +21,7 @@ Needs Node 22+, `pnpm`, `agent-browser` on `PATH`, and Chrome.
 pnpm install --frozen-lockfile   # only if node_modules is missing
 $V launch                        # no WebGPU: fast, no download
 $V launch --webgpu               # software GPU: loads the real model, too slow to answer
+$V launch --touch                # no mouse, like a phone: hover styles never apply
 ```
 
 Launch starts Vite on `http://127.0.0.1:5391`, waits until its dependencies have settled, opens a new browser profile, and prints `READY` once the chat input is on screen. The app creates its own database and user. There are no migrations, seed data, env vars or logins.
@@ -32,7 +33,7 @@ Choose the mode by what you must prove:
 | `launch` | A saved "Service Error" reply, because there is no GPU adapter | Everything except model output: history, editing, titles, theme, pages |
 | `launch --webgpu` | A real model download, then a wait with no answer | Download progress, Stop before an answer |
 
-The error reply is the app's real behavior in a browser without WebGPU. It is not a mock. It never proves that inference works.
+The error reply is the app's real behavior in a browser without WebGPU. It is not a mock. It never proves that inference works. `--touch` can be added to either mode.
 
 **Neither mode can prove a model answer.** The software GPU downloaded and loaded the model (about 700 MB, 6.5 minutes), then produced nothing in 9 minutes with 1.6 CPU cores busy. Streaming, generated titles and a finished answer need Chrome with a hardware GPU, which this helper does not drive. If your change touches them, report them as not verified. Each `--webgpu` run starts with an empty profile, so it downloads the model again.
 

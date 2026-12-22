@@ -3,7 +3,8 @@ schemaVersion: "0.2.0"
 name: openllm-web-factory
 description: >-
   Basic software factory for openllm-web. Turns labelled GitHub issues into
-  reviewed pull requests, and fixes pre-existing lint errors one file a day.
+  reviewed pull requests that are proven in the running app, fixes pre-existing
+  lint errors one file a day, and audits the verification skill once a week.
   Approved PRs merge by themselves only when factory/ci/automerge.sh allows it
   (small, no protected paths, no migrations, daily limit, kill switch) and the
   required CI checks pass. Everything else waits for a human.
@@ -62,7 +63,7 @@ blueprint:
     implement:
       worker: implementer
       inputs: Issue number, triage classification, acceptance criteria and affected files. On a retry, the reviewer's findings.
-      outputs: Branch name, pull request URL, and output of `pnpm lint` and `pnpm build`.
+      outputs: Branch name, pull request URL, and output of `pnpm lint` and `pnpm build`, and the app steps driven with the verification skill.
       prompt:
         file: stages/implement.md
       to:
@@ -103,4 +104,16 @@ blueprint:
         factory:ratchet, runs the reviewer, and calls factory/ci/automerge.sh.
       prompt:
         file: stages/ratchet.md
+      to: end
+
+    # Entered only by the verify-maintenance automation (not from triage).
+    maintain:
+      worker: implementer
+      inputs: A checked-out branch.
+      outputs: >-
+        Outcome 'clean', 'changed' or 'blocked'. On 'changed',
+        factory/maintain.sh checks the edits, opens a PR labelled
+        factory:maintain, runs the reviewer, and calls factory/ci/automerge.sh.
+      prompt:
+        file: stages/maintain.md
       to: end

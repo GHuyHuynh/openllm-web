@@ -23,7 +23,8 @@ Check the diff against:
 4. Evidence: run `pnpm build` and `factory/ci/lint-ratchet.sh` yourself on
    the PR branch. Do not trust the PR body. `main` has pre-existing ESLint
    errors: the bar is that no file gets more errors than it has on `main`.
-   Don't request changes for errors the PR did not add.
+   Don't request changes for errors the PR did not add. Drive user-visible
+   changes in the running app with `.agents/skills/verify-openllm-web/SKILL.md`.
 5. Scope: anything the issue did not ask for is a finding.
 
 Approved PRs may merge without a human (see `factory/ci/automerge.sh`), so

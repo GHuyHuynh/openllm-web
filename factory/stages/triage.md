@@ -7,13 +7,17 @@ Triage the incoming GitHub issue on `GHuyHuynh/openllm-web`.
 4. Classify the issue as `bug`, `feature`, `chore`, `question` or `unclear`.
 5. Write acceptance criteria as a short checklist that a reviewer can verify
    from the diff, `pnpm build` and `factory/ci/lint-ratchet.sh`.
+6. If the change is visible to a user, name the file in
+   `.agents/skills/verify-openllm-web/features/` that covers it, and add a
+   criterion for the steps that must pass in the running app.
 
 Send the issue to `handoff`, not `implement`, if any of these hold:
 
 - It needs a product or design decision that the issue doesn't make.
 - It would take more than one focused PR.
-- It needs a real GPU or WebGPU to verify, and there is nothing to check
-  without one.
+- It needs a real GPU to verify, and there is nothing to check without one.
+  The verification skill can load the model on a software GPU, but never gets
+  an answer from it.
 
 Post a comment on the issue: `factory: in progress`, followed by your
 classification and acceptance criteria.

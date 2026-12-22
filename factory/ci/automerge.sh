@@ -19,8 +19,11 @@ MAX_LINES=${FACTORY_AUTOMERGE_MAX_LINES:-500}
 PER_DAY=${FACTORY_AUTOMERGE_PER_DAY:-3}
 
 # Paths a PR may not touch and still merge unattended: CI, the factory itself,
-# dependencies, build and deploy config, and lint/type config (no loosening rules).
-DENY_PATHS='^(\.github/|factory/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|vercel\.json$|index\.html$|public/|eslint\.config\.|tsconfig[^/]*\.json$|vite\.config\.)'
+# dependencies, build and deploy config, lint/type config (no loosening rules),
+# and agent skills. The app's feature map is the exception: a fix must be able to
+# update the behaviour it describes, and the reviewer checks those edits.
+DENY_PATHS='^(\.github/|factory/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|vercel\.json$|index\.html$|public/|eslint\.config\.|tsconfig[^/]*\.json$|vite\.config\.|\.claude|\.agents/)'
+ALLOW_PATHS='^\.agents/skills/verify-openllm-web/features/[^/]+\.md$'
 # Code that needs a human: Dexie migrations, added or removed (users' data
 # lives in their browsers), and newly added lint or type suppressions.
 DENY_MIGRATION='\.version\(|\.stores\(|\.upgrade\('
@@ -59,7 +62,7 @@ lines=$(( $(field .additions) + $(field .deletions) ))
 [ "$lines" -le "$MAX_LINES" ] || refuse "it changes $lines lines (limit $MAX_LINES)"
 
 # 4. What it touches.
-denied=$(field '.files[].path' | grep -E "$DENY_PATHS" || true)
+denied=$(field '.files[].path' | grep -E "$DENY_PATHS" | grep -vE "$ALLOW_PATHS" || true)
 [ -z "$denied" ] || refuse "it changes protected paths: $(echo "$denied" | paste -sd, - | sed 's/,/, /g')"
 code=$(changes | grep -E "$DENY_MIGRATION" | head -1 || true)
 [ -z "$code" ] || refuse "it changes a Dexie migration: \`$(cut -c1-120 <<<"$code")\`"

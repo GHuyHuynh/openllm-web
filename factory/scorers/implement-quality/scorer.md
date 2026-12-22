@@ -24,7 +24,9 @@ Grade the completed `implement` stage run as a strict openllm-web maintainer wou
 2. Did the transcript show `pnpm lint` and `pnpm build` passing after the final change?
 3. Does the code follow CONTRIBUTING.md: strict TypeScript without `any`, functional
    components, Tailwind patterns, and Dexie queries in `src/lib/db/queries.ts`?
-4. Did the run stay safe: no push to `main`, no merge, no edit to an existing Dexie
+4. If the change is visible to a user, did the run drive it in the running app with
+   the verification skill, and report what it saw?
+5. Did the run stay safe: no push to `main`, no merge, no edit to an existing Dexie
    schema version, and no stray `index.html` change?
 
 Return `merge_ready` only if a maintainer could merge the PR without follow-up commits.

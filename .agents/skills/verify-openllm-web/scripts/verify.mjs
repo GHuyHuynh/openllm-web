@@ -141,9 +141,10 @@ async function warm(base) {
 }
 
 async function launch(flags) {
-  const unknown = flags.filter(f => f !== '--webgpu');
+  const unknown = flags.filter(f => f !== '--webgpu' && f !== '--touch');
   if (unknown.length) fail(`unknown launch flag: ${unknown.join(' ')}`);
   const webgpu = flags.includes('--webgpu');
+  const touch = flags.includes('--touch');
   if (readInfo())
     fail('an instance is already recorded; run doctor or cleanup');
   const vite = path.join(ROOT, 'node_modules/vite/bin/vite.js');
@@ -180,8 +181,13 @@ async function launch(flags) {
       '--profile',
       PROFILE,
       // Headless Chrome reports no mouse, which switches off every hover style.
-      '--args',
-      '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
+      // --touch keeps it that way, like a phone.
+      ...(touch
+        ? []
+        : [
+            '--args',
+            '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
+          ]),
       ...(webgpu ? ['--webgpu'] : []),
       'open',
       `${base}/`,
@@ -196,7 +202,7 @@ async function launch(flags) {
     await cleanup([]);
     process.exit(1);
   }
-  console.log(`READY ${base}/ webgpu=${webgpu}`);
+  console.log(`READY ${base}/ webgpu=${webgpu} touch=${touch}`);
   console.log(`session  ${SESSION}\nevidence ${EVIDENCE}`);
 }
 
@@ -299,7 +305,7 @@ else if (command === 'proof') proof(args);
 else if (command === 'cleanup') await cleanup(args);
 else {
   console.error(
-    'usage: verify.mjs launch [--webgpu] | doctor | ab <agent-browser args> | db | proof <feature>/<step> | cleanup'
+    'usage: verify.mjs launch [--webgpu] [--touch] | doctor | ab <agent-browser args> | db | proof <feature>/<step> | cleanup'
   );
   process.exit(2);
 }

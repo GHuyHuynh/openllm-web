@@ -29,6 +29,7 @@ Preconditions: one chat with two exchanges. Send `First question` and `Second qu
 ## Gotchas
 
 - The pencil is invisible until you hover the message. It exists in the page the whole time, so a click can succeed without proving that a user could see it. Hover first and screenshot. Launch tells Chrome that a mouse is present; without that, headless Chrome never shows the pencil.
+- **Known defect: no pencil on touch screens.** Under `$V launch --touch` the pencil keeps opacity 0, so a phone user cannot see it. Check with `$V ab eval 'getComputedStyle(document.querySelector("[data-testid=message-edit-button]")).opacity'`.
 - The copy button has no accessible name or test id. It is the only button inside a reply.
 - The toast proves that the app reported success. It does not prove the clipboard contents.
 - Editing while a reply is still streaming is refused with `Wait for the current response to finish first.` To reach it, use `$V launch --webgpu`, send `Hi`, and edit it while `Hmm...` shows. Keep the message short: the loading notice covers the pencil of a longer one.

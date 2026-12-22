@@ -7,14 +7,17 @@ A basic [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) v0.
 ```text
 issue labelled `factory`
   → triage    (foreman)      classify, write acceptance criteria, go / no-go
-  → implement (implementer)  branch, change, build + lint ratchet, open PR
-  → review    (reviewer)     cold review, re-run the checks, verdict
+  → implement (implementer)  branch, change, build + lint ratchet, prove it in the app, open PR
+  → review    (reviewer)     cold review, re-run the checks, drive the app, verdict
       ↺ back to implement on changes_requested (3 implement attempts max)
       on approve: factory/ci/automerge.sh → GitHub auto-merge, or a human
   → handoff   (foreman)      comment on the issue
 
 daily 07:41 UTC
   → ratchet   (implementer)  fix the ESLint errors in one file → PR → review → automerge.sh
+
+Mondays 09:23 UTC
+  → maintain  (implementer)  audit the verification skill → PR if needed → review → automerge.sh
 ```
 
 The factory never pushes to `main`. It merges only through GitHub auto-merge, and only when the rules below allow it.
@@ -26,7 +29,7 @@ An agent's "approve" is not enough to merge. Three gates must all pass:
 1. **Factory review.** The reviewer worker approves the PR, reading it cold.
 2. **Policy, decided by code** (`ci/automerge.sh`). The PR must:
    - be under 500 changed lines;
-   - not touch `.github/`, `factory/`, dependencies, or build, deploy, lint or TS config;
+   - not touch `.github/`, `factory/`, dependencies, or build, deploy, lint or TS config, or agent skills (`.agents/`, except the feature map in `verify-openllm-web/features/`);
    - change no Dexie migration (`.version(`, `.stores(`, `.upgrade(`) and add no `eslint-disable` or `@ts-*` suppressions;
    - fit the limit of 3 auto-merges per 24 hours;
    - not be blocked by the kill switch (an open issue labelled `factory:halt`).
@@ -38,6 +41,18 @@ The "Protect main" ruleset requires both `checks` and `factory/review`, so GitHu
 
 The **lint ratchet** (`ratchet.sh`) runs daily. It picks the file on `main` with the fewest ESLint errors and has the implementer fix only that file, with no suppressions. Code then checks that only that file changed, its errors are at 0, and the build and ratchet pass. Then it opens a `factory:ratchet` PR, which goes through the same three gates. If the agent can't fix a file, the script opens a `lint ratchet: <file>` issue and moves on to another file the next day. Once `main` reaches zero errors, make `pnpm lint` a hard step in `ci.yml`.
 
+## Proof in the running app
+
+A passing build doesn't show that a feature works, so user-visible changes are also driven in a real browser with the [`verify-openllm-web`](../.agents/skills/verify-openllm-web/SKILL.md) skill:
+
+- **Triage** names the feature file that covers the issue.
+- **Implement** reproduces a bug first, proves the fix, and updates the feature map in the same PR.
+- **Review** drives the same steps again on its own, and rejects map edits that weaken a step.
+
+`lib.sh` stops any app instance a stage leaves behind and moves its screenshots and database dumps to `proof/` in the stage logs, which the Actions run uploads. Runners have no real GPU, so nothing here proves a model answer. Check those by hand.
+
+The **weekly audit** (`maintain.sh`) follows [`maintain-verification-skill`](../.agents/skills/maintain-verification-skill/SKILL.md) to keep that map true. Code checks that only the verification skill changed and that its helper still launches the app, then opens at most one `factory:maintain` PR. Corrections to the map can auto-merge; changes to `SKILL.md` or the helper wait for a human. App bugs it finds become `bug` issues; add the `factory` label to have one fixed.
+
 ## Layout
 
 | Path | Purpose |
@@ -45,10 +60,11 @@ The **lint ratchet** (`ratchet.sh`) runs daily. It picks the file on `main` with
 | `factory.yaml` | Repo, secrets, pi harness defaults, blueprint |
 | `workers/{foreman,implementer,reviewer}/worker.md` | Worker prompts |
 | `stages/*.md` | Per-stage instructions |
-| `runners/linux-node.yaml` | Node 22 + pnpm + gh + pi sandbox |
+| `runners/linux-node.yaml` | Node 22 + pnpm + gh + Chrome + agent-browser + pi sandbox |
 | `automations/issue-intake/` | Trigger: GitHub `issue_labeled` with `factory` |
 | `automations/lint-ratchet/` | Trigger: daily cron, enters the `ratchet` stage |
-| `run-local.sh`, `review-pr.sh`, `ratchet.sh`, `lib.sh` | The blueprint driver: issue lane, review-an-existing-PR lane, lint ratchet lane |
+| `automations/verify-maintenance/` | Trigger: weekly cron, enters the `maintain` stage |
+| `run-local.sh`, `review-pr.sh`, `ratchet.sh`, `maintain.sh`, `lib.sh` | The blueprint driver: issue lane, review-an-existing-PR lane, lint ratchet lane, verification skill audit lane |
 | `ci/automerge.sh`, `ci/lint-ratchet.sh` | Auto-merge policy, lint ratchet check |
 | `scorers/implement-quality/` | LLM judge for the implement stage |
 
@@ -66,7 +82,7 @@ Fully automatic, on GitHub Actions (`.github/workflows/factory.yml`). Issue labe
 - Adding `factory` starts a run. A cron every 30 minutes sweeps up anything missed, and a finished run starts the next queued issue.
 - Runs go one at a time, because they share one pi login.
 - Each run uploads its stage logs as an artifact on the Actions run.
-- To review an existing PR and auto-merge it if allowed, run the `factory` workflow by hand with `pr` set, or locally run `factory/review-pr.sh <pr>`. To run the ratchet now, set `ratchet`.
+- To review an existing PR and auto-merge it if allowed, run the `factory` workflow by hand with `pr` set, or locally run `factory/review-pr.sh <pr>`. To run the ratchet now, set `ratchet`; to audit the verification skill now, set `maintain`.
 
 ### The pi login
 
@@ -88,4 +104,4 @@ The wizard walks through the factory's pi login, the PAT, the Actions permission
 
 ## Running it by hand (debugging)
 
-`run-local.sh <issue-number>` runs the same blueprint on your machine with your own pi login, in a separate git worktree (`../openllm-web-factory/issue-<n>`). Its GitHub actions are real (comments, branch, PR, auto-merge), and it uses your `gh` login. `review-pr.sh <pr>` (review, fix findings, up to 3 rounds, then auto-merge if allowed) and `ratchet.sh` work the same way. Set `PI_MODEL` to try another model, for example `PI_MODEL=openai/gpt-6.3-astra`.
+`run-local.sh <issue-number>` runs the same blueprint on your machine with your own pi login, in a separate git worktree (`../openllm-web-factory/issue-<n>`). Its GitHub actions are real (comments, branch, PR, auto-merge), and it uses your `gh` login. `review-pr.sh <pr>` (review, fix findings, up to 3 rounds, then auto-merge if allowed) `ratchet.sh` and `maintain.sh` work the same way. Driving the app needs Chrome and `agent-browser` on your `PATH`. Set `PI_MODEL` to try another model, for example `PI_MODEL=openai/gpt-6.3-astra`.

@@ -34,8 +34,10 @@ touch `vercel.json` unless the issue asks you to.
 `pnpm build` rewrites `index.html` and then restores it. If a build fails
 halfway, run `git checkout index.html` before you commit.
 
-WebGPU is not available on the runner, so you cannot run inference. Say so in
-the PR when a change touches `src/ai-module`, and list what a human should
+The runner has Chrome and `agent-browser`, so you can drive the app with
+`.agents/skills/verify-openllm-web/SKILL.md`. It has no real GPU: the model can
+load, but never answers. Say so in the PR when a change touches
+`src/ai-module`, and list what a human should
 check by hand on the Vercel preview.
 
 Never print, post or commit secrets, tokens or the contents of `~/.pi`, and

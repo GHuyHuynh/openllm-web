@@ -9,6 +9,7 @@
 #
 # PR labels:
 #   factory:ratchet      opened by the daily lint ratchet
+#   factory:maintain     opened by the weekly verification skill audit
 #   factory:automerged   approved and passed factory/ci/automerge.sh; GitHub merges it
 # An open issue labelled `factory:halt` stops all auto-merging.
 name: factory
@@ -20,6 +21,7 @@ on:
     - cron: "*/30 * * * *" # sweep: picks up queued issues the event path missed
     - cron: "17 6 * * *" # keepalive: refresh the pi login daily even when idle
     - cron: "41 7 * * *" # lint ratchet: fix one file's ESLint errors a day
+    - cron: "23 9 * * 1" # maintain: audit the verification skill every Monday
   workflow_dispatch:
     inputs:
       issue:
@@ -30,6 +32,10 @@ on:
         required: false
       ratchet:
         description: Instead, run the lint ratchet now
+        type: boolean
+        default: false
+      maintain:
+        description: Instead, audit the verification skill now
         type: boolean
         default: false
 
@@ -43,12 +49,13 @@ permissions:
 env:
   PI_VERSION: 1.10.0
   PNPM_VERSION: 12.23.0
+  AGENT_BROWSER_VERSION: 0.45.0 # drives Chrome for .agents/skills/verify-openllm-web
 
 jobs:
   run:
     if: >-
       (github.event_name == 'issues' && github.event.label.name == 'factory') ||
-      (github.event_name == 'workflow_dispatch' && !inputs.pr && !inputs.ratchet) ||
+      (github.event_name == 'workflow_dispatch' && !inputs.pr && !inputs.ratchet && !inputs.maintain) ||
       github.event.schedule == '*/30 * * * *'
     # One job at a time across the repo, because all runs share one pi login.
     # A newer pending job may replace an older pending one. Nothing is lost:
@@ -87,7 +94,7 @@ jobs:
 
       - name: Install pnpm and pi
         if: steps.pick.outputs.issue != ''
-        run: npm install -g "pnpm@$PNPM_VERSION" "@earendil-works/pi-coding-agent@$PI_VERSION"
+        run: npm install -g "pnpm@$PNPM_VERSION" "@earendil-works/pi-coding-agent@$PI_VERSION" "agent-browser@$AGENT_BROWSER_VERSION"
 
       - name: Restore the factory's pi login
         if: steps.pick.outputs.issue != ''
@@ -139,6 +146,7 @@ jobs:
         with:
           name: factory-logs-issue-${{ steps.pick.outputs.issue }}-${{ github.run_id }}
           path: ${{ runner.temp }}/factory/issue-${{ steps.pick.outputs.issue }}/.factory-logs/
+          include-hidden-files: true # .factory-logs is a hidden folder
           if-no-files-found: ignore
 
       - name: Start the next queued issue
@@ -148,16 +156,17 @@ jobs:
           if [ "$left" -gt 0 ]; then gh workflow run factory.yml -R "$REPO" --ref "${{ github.ref_name }}"; fi
 
   # Lanes that start from a PR rather than an issue: review an existing PR,
-  # or the daily lint ratchet. Both end in factory/ci/automerge.sh.
+  # the daily lint ratchet, or the weekly verification skill audit. All end in factory/ci/automerge.sh.
   pr-lane:
     if: >-
       github.event.schedule == '41 7 * * *' ||
-      (github.event_name == 'workflow_dispatch' && (inputs.pr || inputs.ratchet))
+      github.event.schedule == '23 9 * * 1' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.pr || inputs.ratchet || inputs.maintain))
     concurrency:
       group: factory
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -168,7 +177,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm install -g "pnpm@$PNPM_VERSION" "@earendil-works/pi-coding-agent@$PI_VERSION"
+      - run: npm install -g "pnpm@$PNPM_VERSION" "@earendil-works/pi-coding-agent@$PI_VERSION" "agent-browser@$AGENT_BROWSER_VERSION"
       - name: Restore the factory's pi login
         env:
           PI_AUTH_JSON: ${{ secrets.PI_AUTH_JSON }}
@@ -187,9 +196,14 @@ jobs:
           rc=0; factory/review-pr.sh "$PR" || rc=$?
           case $rc in 0|3|4) ;; *) exit $rc ;; esac
       - name: Lint ratchet
-        if: ${{ !inputs.pr }}
+        if: ${{ !inputs.pr && (inputs.ratchet || github.event.schedule == '41 7 * * *') }}
         run: |
           rc=0; factory/ratchet.sh || rc=$?
+          case $rc in 0|3|4|5) ;; *) exit $rc ;; esac
+      - name: Audit the verification skill
+        if: ${{ !inputs.pr && (inputs.maintain || github.event.schedule == '23 9 * * 1') }}
+        run: |
+          rc=0; factory/maintain.sh || rc=$?
           case $rc in 0|3|4|5) ;; *) exit $rc ;; esac
       - name: Save the refreshed pi login
         if: always()
@@ -200,8 +214,9 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: factory-logs-${{ inputs.pr && format('pr-{0}', inputs.pr) || 'ratchet' }}-${{ github.run_id }}
+          name: factory-logs-${{ inputs.pr && format('pr-{0}', inputs.pr) || (inputs.maintain || github.event.schedule == '23 9 * * 1') && 'maintain' || 'ratchet' }}-${{ github.run_id }}
           path: ${{ runner.temp }}/factory/*/.factory-logs/
+          include-hidden-files: true # .factory-logs is a hidden folder
           if-no-files-found: ignore
 
   keepalive:
