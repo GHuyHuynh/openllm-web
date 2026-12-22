@@ -15,7 +15,12 @@ import { useUserId } from '@/hooks/use-user-id';
 import { replaceChatUrl } from '@/lib/chat-url';
 import { WebLLMChatTransport } from '@/ai-module/webllm-transport';
 import { onEngineProgress } from '@/ai-module/webllm-engine';
-import { saveMessages, saveChat, getChatById } from '@/lib/db/queries';
+import {
+  saveMessages,
+  saveChat,
+  getChatById,
+  updateChatById,
+} from '@/lib/db/queries';
 import { deleteTrailingMessages } from '@/lib/db/functions';
 import { generateTitleFromUserMessage } from '@/actions/actions';
 //import { Banner } from '@/components/ui/banner';
@@ -78,52 +83,38 @@ export function Chat({
   const [status, setStatus] = useState<'ready' | 'submitted' | 'streaming'>(
     'ready'
   );
-  const [isCreatingChat, setIsCreatingChat] = useState(false);
-  const [abortController, setAbortController] =
-    useState<AbortController | null>(null);
+  const messagesRef = useRef(messages);
+  const activeSend = useRef<{
+    controller: AbortController;
+    saving: boolean;
+  } | null>(null);
 
   const sendMessage = useCallback(
     async (message: ChatMessage, options?: { history?: ChatMessage[] }) => {
-      let currentMessages: ChatMessage[] = [];
-      if (options?.history) {
-        // The caller decides what comes before this message (used when a
-        // message is edited and everything after it is dropped).
-        currentMessages = [...options.history, message];
-        setMessages(currentMessages);
-      } else {
-        setMessages(prevMessages => {
-          currentMessages = [...prevMessages, message];
-          return currentMessages;
-        });
-      }
+      if (activeSend.current) return;
+      const controller = new AbortController();
+      const { signal } = controller;
+      const request = { controller, saving: true };
+      activeSend.current = request;
+
+      // An edit supplies the history that precedes the edited message.
+      const currentMessages = [
+        ...(options?.history ?? messagesRef.current),
+        message,
+      ];
+      messagesRef.current = currentMessages;
+      setMessages(currentMessages);
       setStatus('submitted');
 
+      const historyKey = unstable_serialize(
+        createChatHistoryPaginationKeyGetter(userId)
+      );
+      let isNewChat = false;
       try {
-        // Check if this is the first message by checking if chat exists
         const existingChat = await getChatById({ id });
-
-        if (!existingChat && message.role === 'user' && !isCreatingChat) {
-          setIsCreatingChat(true);
-
-          try {
-            const generatedTitle = await generateTitleFromUserMessage({
-              message,
-            });
-
-            await saveChat({
-              id,
-              userId,
-              // Only the generation path treats its 'Untitled' result as missing.
-              title: generatedTitle === 'Untitled' ? '' : generatedTitle,
-            });
-
-            // Refresh sidebar after title generation and chat creation
-            mutate(
-              unstable_serialize(createChatHistoryPaginationKeyGetter(userId))
-            );
-          } finally {
-            setIsCreatingChat(false);
-          }
+        isNewChat = !existingChat && message.role === 'user';
+        if (isNewChat) {
+          await saveChat({ id, userId, title: '' });
         }
 
         await saveMessages({
@@ -142,40 +133,38 @@ export function Chat({
           type: 'error',
           description: 'Error saving message',
         });
+        activeSend.current = null;
         setStatus('ready');
-        return; // Early return if we can't save the message
+        return;
       }
-
-      setStatus('streaming');
+      request.saving = false;
 
       try {
-        // Create abort controller for this request
-        const controller = new AbortController();
-        setAbortController(controller);
+        if (isNewChat) void mutate(historyKey);
+        signal.throwIfAborted();
+        if (isNewChat) {
+          const title = await generateTitleFromUserMessage({ message, signal });
+          signal.throwIfAborted();
+          if (title !== 'Untitled') {
+            try {
+              await updateChatById({ id, title, onlyIfUntitled: true });
+              void mutate(historyKey);
+            } catch (error) {
+              console.error('Failed to save generated title:', error);
+            }
+          }
+        }
 
-        // First, try to make the API call - don't create assistant message until we know it will work
+        signal.throwIfAborted();
         const assistantMessageId = uuidv4();
         const stream = await transport.sendMessages({
           trigger: 'submit-message',
           chatId: id,
           messageId: assistantMessageId,
           messages: currentMessages,
-          abortSignal: controller.signal,
+          abortSignal: signal,
         });
-
-        // Only create the assistant message after successful API call
-        const assistantMessage: ChatMessage = {
-          id: assistantMessageId,
-          role: 'assistant',
-          parts: [{ type: 'text', text: '' }],
-        };
-
-        setMessages(prev => [...prev, assistantMessage]);
-
-        // Initialize streaming state
-        globalStreamingState.messageId = assistantMessageId;
-        globalStreamingState.content = '';
-        globalStreamingState.isStreaming = true;
+        signal.throwIfAborted();
 
         const reader = stream.getReader();
         let accumulatedContent = '';
@@ -183,16 +172,22 @@ export function Chat({
         const UPDATE_THROTTLE = 1; // Adjust this value to control the update frequency
 
         while (true) {
-          // Check if request was aborted
-          if (controller.signal.aborted) {
-            sonnerToast.info('Response was stopped by user');
-            break;
-          }
-
           const { done, value } = await reader.read();
-          if (done) break;
+          if (done || signal.aborted) break;
 
-          if (value.type === 'text-delta') {
+          if (value.type === 'text-delta' && value.delta) {
+            if (!accumulatedContent) {
+              setMessages(prev => [
+                ...prev,
+                {
+                  id: assistantMessageId,
+                  role: 'assistant',
+                  parts: [{ type: 'text', text: value.delta }],
+                },
+              ]);
+              setStatus('streaming');
+              globalStreamingState.messageId = assistantMessageId;
+            }
             accumulatedContent += value.delta;
             globalStreamingState.content = accumulatedContent;
 
@@ -214,6 +209,9 @@ export function Chat({
           }
         }
 
+        // Keep any text already streamed, but never create an empty reply on Stop.
+        if (!accumulatedContent) return;
+
         // Final update to ensure all content is displayed
         setMessages(current =>
           current.map(msg =>
@@ -222,10 +220,6 @@ export function Chat({
               : msg
           )
         );
-
-        globalStreamingState.isStreaming = false;
-        setStatus('ready');
-        setAbortController(null);
 
         await saveMessages({
           messages: [
@@ -239,18 +233,9 @@ export function Chat({
           ],
         });
 
-        mutate(
-          unstable_serialize(createChatHistoryPaginationKeyGetter(userId))
-        );
+        void mutate(historyKey);
       } catch (error) {
-        setStatus('ready');
-        globalStreamingState.isStreaming = false;
-        setAbortController(null);
-
-        // Handle aborted requests gracefully
-        if (error instanceof Error && error.name === 'AbortError') {
-          return;
-        }
+        if (signal.aborted) return;
 
         console.log('Error caught in chat component:', error);
 
@@ -325,25 +310,30 @@ export function Chat({
             description: 'Failed to send message. Please try again.',
           });
         }
+      } finally {
+        // A stopped send may finish after a follow-up has already started.
+        if (activeSend.current === request) {
+          activeSend.current = null;
+          setStatus('ready');
+          globalStreamingState.isStreaming = false;
+        }
       }
     },
-    [id, userId, isCreatingChat, transport, mutate]
+    [id, userId, transport, mutate]
   );
 
   const stop = useCallback(() => {
-    // Abort the ongoing request if there's one
-    if (abortController) {
-      abortController.abort();
-      setAbortController(null);
-    }
-
+    const request = activeSend.current;
+    request?.controller.abort();
+    // Finish saving the user message before allowing another send.
+    if (request?.saving) return;
+    activeSend.current = null;
     setStatus('ready');
     globalStreamingState.isStreaming = false;
-  }, [abortController]);
+  }, []);
 
   // Messages are memoised and only re-render when their own content changes,
   // so editMessage reads the latest state through refs instead of a closure.
-  const messagesRef = useRef(messages);
   const statusRef = useRef(status);
   const sendMessageRef = useRef(sendMessage);
   useEffect(() => {

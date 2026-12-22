@@ -224,12 +224,22 @@ export async function deleteChatById({ id }: { id: string }) {
 export async function updateChatById({
   id,
   title,
+  onlyIfUntitled = false,
 }: {
   id: string;
   title: string;
+  onlyIfUntitled?: boolean;
 }) {
   try {
-    await db.chat.update(id, { title });
+    if (onlyIfUntitled) {
+      await db.chat
+        .where('id')
+        .equals(id)
+        .and(chat => !chat.title)
+        .modify({ title });
+    } else {
+      await db.chat.update(id, { title });
+    }
   } catch (error) {
     console.error(error);
     throw new ChatSDKError(

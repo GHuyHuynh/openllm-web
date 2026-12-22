@@ -30,11 +30,17 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
       abortSignal: AbortSignal | undefined;
     } & ChatRequestOptions
   ): Promise<ReadableStream<UIMessageChunk>> {
-    if (!(await hasWebGPU())) {
+    const signal = options.abortSignal;
+    signal?.throwIfAborted();
+    const available = await hasWebGPU();
+    signal?.throwIfAborted();
+    if (!available) {
       throw new ChatSDKError('bad_request:model', 'WebGPU is not available');
     }
 
+    // Model loading is shared and can continue after a request is stopped.
     const engine = await getEngine(this.model);
+    signal?.throwIfAborted();
     const messages = options.messages.map(m => ({
       role: m.role,
       content: m.parts
@@ -48,10 +54,13 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
       stream: true,
       ...(options.body as object),
     });
+    if (signal?.aborted) {
+      await chunks[Symbol.asyncIterator]().return?.();
+      signal.throwIfAborted();
+    }
 
     const id = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 11)}`;
     const { onStreamingUpdate, onStreamingEnd } = this.callbacks;
-    const signal = options.abortSignal;
 
     return new ReadableStream<UIMessageChunk>({
       async start(controller) {
@@ -61,6 +70,7 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
         let text = '';
         try {
           for await (const chunk of chunks) {
+            if (signal?.aborted) break;
             for (const choice of chunk.choices) {
               const delta = choice.delta.content;
               if (!delta) continue;
@@ -77,15 +87,19 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
               });
             }
           }
-          if (started) controller.enqueue({ type: 'text-end', id });
+          if (started && !signal?.aborted) {
+            controller.enqueue({ type: 'text-end', id });
+          }
         } catch (error) {
-          controller.enqueue({
-            type: 'error',
-            errorText: (error as Error).message,
-          });
+          if (!signal?.aborted) {
+            controller.enqueue({
+              type: 'error',
+              errorText: (error as Error).message,
+            });
+          }
         } finally {
           signal?.removeEventListener('abort', onAbort);
-          onStreamingEnd?.();
+          if (!signal?.aborted) onStreamingEnd?.();
           controller.close();
         }
       },
