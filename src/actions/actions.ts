@@ -62,6 +62,7 @@ export async function generateTitleFromUserMessage({
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      if (value.type === 'error') return 'Untitled';
 
       if (value.type === 'text-delta') {
         title += value.delta;

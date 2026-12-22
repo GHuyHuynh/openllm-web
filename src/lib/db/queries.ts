@@ -185,7 +185,13 @@ export async function saveMessages({
   messages: Array<DBMessage>;
 }) {
   try {
-    return await db.message.bulkAdd(messages);
+    return await db.transaction('rw', db.chat, db.message, async () => {
+      const chatIds = [...new Set(messages.map(message => message.chatId))];
+      const chats = await db.chat.bulkGet(chatIds);
+      if (chats.some(chat => !chat)) return false;
+      await db.message.bulkAdd(messages);
+      return true;
+    });
   } catch (error) {
     console.error(error);
     throw new ChatSDKError('bad_request:database', 'Failed to save messages');
@@ -210,8 +216,10 @@ export async function getMessagesByChatId({ id }: { id: string }) {
 
 export async function deleteChatById({ id }: { id: string }) {
   try {
-    await db.chat.delete(id);
-    await db.message.where('chatId').equals(id).delete();
+    await db.transaction('rw', db.chat, db.message, async () => {
+      await db.chat.delete(id);
+      await db.message.where('chatId').equals(id).delete();
+    });
   } catch (error) {
     console.error(error);
     throw new ChatSDKError(
@@ -323,20 +331,12 @@ export async function getMessageCountByUserId({
 
 export async function deleteAllUserData({ userId }: { userId: string }) {
   try {
-    // Delete all messages for chats belonging to this user
-    const userChats = await db.chat.where('userId').equals(userId).toArray();
-
-    const userChatIds = userChats.map(chat => chat.id);
-
-    if (userChatIds.length > 0) {
-      await db.message.where('chatId').anyOf(userChatIds).delete();
-    }
-
-    // Delete all chats for this user
-    await db.chat.where('userId').equals(userId).delete();
-
-    // Delete the user
-    await db.user.delete(userId);
+    await db.transaction('rw', [db.chat, db.message, db.user], async () => {
+      const chatIds = await db.chat.where('userId').equals(userId).primaryKeys();
+      await db.message.where('chatId').anyOf(chatIds).delete();
+      await db.chat.where('userId').equals(userId).delete();
+      await db.user.delete(userId);
+    });
   } catch (error) {
     console.error(error);
     throw new ChatSDKError(

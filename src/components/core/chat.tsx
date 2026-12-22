@@ -1,6 +1,7 @@
 import { type ChatMessage } from '@/lib/types';
 import { useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import { useSWRConfig } from 'swr';
+import { liveQuery } from 'dexie';
 import { ChatHeader } from '@/components/core/chat-header';
 import { MultimodalInput } from '@/components/core/multimodal-input';
 import { Messages } from '@/components/core/messages';
@@ -117,7 +118,7 @@ export function Chat({
           await saveChat({ id, userId, title: '' });
         }
 
-        await saveMessages({
+        const saved = await saveMessages({
           messages: [
             {
               id: message.id,
@@ -128,6 +129,7 @@ export function Chat({
             },
           ],
         });
+        if (!saved) controller.abort();
       } catch {
         toast({
           type: 'error',
@@ -138,6 +140,13 @@ export function Chat({
         return;
       }
       request.saving = false;
+
+      const chatWatch = liveQuery(() => getChatById({ id })).subscribe({
+        next: chat => {
+          if (!chat) controller.abort();
+        },
+        error: error => console.error('Failed to watch chat deletion:', error),
+      });
 
       try {
         if (isNewChat) void mutate(historyKey);
@@ -174,6 +183,9 @@ export function Chat({
         while (true) {
           const { done, value } = await reader.read();
           if (done || signal.aborted) break;
+          if (value.type === 'error') {
+            throw new ChatSDKError('offline:chat', value.errorText);
+          }
 
           if (value.type === 'text-delta' && value.delta) {
             if (!accumulatedContent) {
@@ -311,6 +323,7 @@ export function Chat({
           });
         }
       } finally {
+        chatWatch.unsubscribe();
         // A stopped send may finish after a follow-up has already started.
         if (activeSend.current === request) {
           activeSend.current = null;

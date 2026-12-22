@@ -54,8 +54,17 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
       stream: true,
       ...(options.body as object),
     });
+    const iterator = chunks[Symbol.asyncIterator]();
+    let cancelled = false;
+    async function cancelRequest() {
+      if (cancelled) return;
+      cancelled = true;
+      // WebLLM's worker iterator owns this request; interruptGenerate is engine-wide.
+      await iterator.return?.();
+    }
+
     if (signal?.aborted) {
-      await chunks[Symbol.asyncIterator]().return?.();
+      await cancelRequest();
       signal.throwIfAborted();
     }
 
@@ -64,14 +73,20 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
 
     return new ReadableStream<UIMessageChunk>({
       async start(controller) {
-        const onAbort = () => engine.interruptGenerate();
+        const onAbort = () => {
+          if (cancelled) return;
+          // Close the UI stream now; iterator cleanup can wait for a pending worker read.
+          void cancelRequest().catch(() => {});
+          controller.close();
+        };
         signal?.addEventListener('abort', onAbort);
         let started = false;
         let text = '';
         try {
-          for await (const chunk of chunks) {
-            if (signal?.aborted) break;
-            for (const choice of chunk.choices) {
+          while (!cancelled) {
+            const { done, value } = await iterator.next();
+            if (done || cancelled) break;
+            for (const choice of value.choices) {
               const delta = choice.delta.content;
               if (!delta) continue;
               if (!started) {
@@ -87,25 +102,25 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
               });
             }
           }
-          if (started && !signal?.aborted) {
+          if (started && !cancelled) {
             controller.enqueue({ type: 'text-end', id });
           }
         } catch (error) {
-          if (!signal?.aborted) {
+          if (!cancelled) {
             controller.enqueue({
               type: 'error',
-              errorText: (error as Error).message,
+              errorText: error instanceof Error ? error.message : String(error),
             });
           }
         } finally {
           signal?.removeEventListener('abort', onAbort);
-          if (!signal?.aborted) onStreamingEnd?.();
-          controller.close();
+          if (!cancelled) {
+            onStreamingEnd?.();
+            controller.close();
+          }
         }
       },
-      cancel() {
-        engine.interruptGenerate();
-      },
+      cancel: cancelRequest,
     });
   }
 
