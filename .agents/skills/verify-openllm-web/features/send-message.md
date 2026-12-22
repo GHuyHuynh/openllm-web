@@ -40,7 +40,6 @@ Preconditions: `$V launch` for all steps except `Loading` and `Stop`, which need
 
 ## Gotchas
 
-- **Known defect: `send-query` fails.** One visit to `/?query=` creates two chats in a production build, and two chats with four user messages on the dev server.
 - **Known defect: `send-draft` fails on `/`.** The draft is lost on reload there. It survives on `/chat/<id>`.
 - **Known defect: `send-stop` loses the first message.** If you stop a new chat before the title is generated, nothing is saved. `$V db` has no chat, and after a reload the message is gone. The model download keeps going after Stop.
 - The URL changes and the message appears before anything is saved. Wait for the reply before you read `$V db`.
