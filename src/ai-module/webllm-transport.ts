@@ -4,6 +4,7 @@ import type {
   ChatRequestOptions,
   ChatTransport,
 } from 'ai';
+import type { WebWorkerMLCEngine } from '@mlc-ai/web-llm';
 import { ChatSDKError } from '@/lib/errors';
 import { getEngine, hasWebGPU } from './webllm-engine';
 
@@ -11,6 +12,8 @@ type StreamingCallbacks = {
   onStreamingUpdate?: (messageId: string, content: string) => void;
   onStreamingEnd?: () => void;
 };
+
+const inferenceQueues = new WeakMap<WebWorkerMLCEngine, Promise<void>>();
 
 export class WebLLMChatTransport implements ChatTransport<UIMessage> {
   private model: string | undefined;
@@ -55,12 +58,12 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
       ...(options.body as object),
     });
     const iterator = chunks[Symbol.asyncIterator]();
-    let cancelled = false;
-    async function cancelRequest() {
-      if (cancelled) return;
-      cancelled = true;
+    let cancellation: Promise<void> | undefined;
+    function cancelRequest() {
       // WebLLM's worker iterator owns this request; interruptGenerate is engine-wide.
-      await iterator.return?.();
+      return (cancellation ??= Promise.resolve().then(async () => {
+        await iterator.return?.();
+      }));
     }
 
     if (signal?.aborted) {
@@ -73,8 +76,16 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
 
     return new ReadableStream<UIMessageChunk>({
       async start(controller) {
+        // WebLLM acquires its model lock inside next(), too late to stop a waiter.
+        const previous = inferenceQueues.get(engine);
+        let releaseTurn!: () => void;
+        const turn = new Promise<void>(resolve => {
+          releaseTurn = resolve;
+        });
+        inferenceQueues.set(engine, turn);
+
         const onAbort = () => {
-          if (cancelled) return;
+          if (cancellation) return;
           // Close the UI stream now; iterator cleanup can wait for a pending worker read.
           void cancelRequest().catch(() => {});
           controller.close();
@@ -83,9 +94,10 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
         let started = false;
         let text = '';
         try {
-          while (!cancelled) {
+          await previous;
+          while (!cancellation) {
             const { done, value } = await iterator.next();
-            if (done || cancelled) break;
+            if (done || cancellation) break;
             for (const choice of value.choices) {
               const delta = choice.delta.content;
               if (!delta) continue;
@@ -102,11 +114,11 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
               });
             }
           }
-          if (started && !cancelled) {
+          if (started && !cancellation) {
             controller.enqueue({ type: 'text-end', id });
           }
         } catch (error) {
-          if (!cancelled) {
+          if (!cancellation) {
             controller.enqueue({
               type: 'error',
               errorText: (error as Error).message,
@@ -114,7 +126,10 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
           }
         } finally {
           signal?.removeEventListener('abort', onAbort);
-          if (!cancelled) {
+          // Keep the turn until an aborted iterator has released the worker lock.
+          if (cancellation) await cancellation.catch(() => {});
+          releaseTurn();
+          if (!cancellation) {
             onStreamingEnd?.();
             controller.close();
           }

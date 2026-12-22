@@ -38,7 +38,7 @@ Preconditions: `$V launch` for the basic steps, `$V launch --webgpu` for `Loadin
 - **Answer and title (hardware GPU).** On the Vercel preview, let an uninterrupted first send stream to completion. Reload and verify the reply and generated title persist.
 - **Background completion (hardware GPU).** While a reply is pending, choose New and reopen the saved chat before it finishes. Verify the reply finishes and appears in the reopened chat without reloading, then verify it is still there after reload.
 - **Stop during streaming (hardware GPU).** Let some text arrive, then press Stop. No more tokens should appear, the composer should return to ready, and the text already shown should survive reload.
-- **Stop a queued send (hardware GPU).** While one chat is streaming a long reply, choose New, send in the new chat, and press Stop while it waits. Reopen the first chat once it finishes: its answer should be complete, and the stopped chat should have no assistant reply.
+- **Stop a queued send (hardware GPU).** While one chat is streaming a long reply, choose New, send in the new chat, and press Stop while it waits. Reopen the first chat once it finishes: its answer should be complete, and the stopped chat should have no assistant reply. Send a follow-up in the stopped chat and verify it starts replying without waiting for the stopped send.
 - **Proof.** Run `$V proof send-message/before` before sending and `$V proof send-message/replied` after.
 
 ## Gotchas

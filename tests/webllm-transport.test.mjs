@@ -34,8 +34,8 @@ const chunk = content => ({ choices: [{ delta: { content } }] });
 test('Stop closes a queued request without interrupting the active request', { timeout: 3000 }, async () => {
   const finishActive = Promise.withResolvers();
   const activeWaiting = Promise.withResolvers();
-  const queuedWaiting = Promise.withResolvers();
   const queuedReturned = Promise.withResolvers();
+  let queuedReads = 0;
   let interrupts = 0;
   const requests = [
     (async function* () {
@@ -44,15 +44,21 @@ test('Stop closes a queued request without interrupting the active request', { t
       await finishActive.promise;
       if (!interrupts) yield chunk(' last');
     })(),
-    (async function* () {
-      try {
-        queuedWaiting.resolve();
+    {
+      [Symbol.asyncIterator]() { return this; },
+      async next() {
+        queuedReads++;
+        // Model locking is inside the worker's next(); once called, it can
+        // start inference after the active request finishes despite Stop.
         await finishActive.promise;
-        yield chunk('late');
-      } finally {
+        return { done: false, value: chunk('late') };
+      },
+      async return() {
         queuedReturned.resolve();
-      }
-    })(),
+        return { done: true };
+      },
+    },
+    (async function* () { yield chunk('follow-up'); })(),
   ];
   globalThis.testWebLLMEngine = {
     chat: { completions: { create: async () => requests.shift() } },
@@ -63,16 +69,23 @@ test('Stop closes a queued request without interrupting the active request', { t
   await activeWaiting.promise;
   const controller = new AbortController();
   const queued = (await send('queued', controller.signal)).getReader();
-  await queuedWaiting.promise;
   controller.abort();
-  assert.equal(interrupts, 0);
   assert.equal((await queued.read()).done, true);
 
+  const followUp = await send('follow-up');
   finishActive.resolve();
   await queuedReturned.promise;
-  const text = [];
-  for await (const data of active) {
-    if (data.type === 'text-delta') text.push(data.delta);
+
+  async function deltas(stream) {
+    const text = [];
+    for await (const data of stream) {
+      if (data.type === 'text-delta') text.push(data.delta);
+    }
+    return text;
   }
-  assert.deepEqual(text, ['first', ' last']);
+
+  assert.deepEqual(await deltas(active), ['first', ' last']);
+  assert.deepEqual(await deltas(followUp), ['follow-up']);
+  assert.equal(interrupts, 0);
+  assert.equal(queuedReads, 0, 'the stopped waiter must never call next()');
 });
