@@ -1,4 +1,6 @@
 import { useWindowSize } from 'usehooks-ts';
+import { ContextSelector } from '@/components/core/context-selector';
+import type { ChatMessage } from '@/lib/types';
 import { ModelSelector } from '@/components/core/model-selector';
 import { SidebarToggle } from '@/components/core/sidebar-toggle';
 import { Button } from '@/components/ui/button';
@@ -16,36 +18,44 @@ import { NavigationMenu } from '@/components/core/navigation-menu';
 
 interface ChatHeaderProps {
   isReadonly: boolean;
+  contextMessages: ChatMessage[];
 }
 
-function PureChatHeader({ isReadonly }: ChatHeaderProps) {
+function PureChatHeader({ isReadonly, contextMessages }: ChatHeaderProps) {
   const { open } = useSidebar();
   const navigate = useNavigate();
   const { width: windowWidth } = useWindowSize();
 
   return (
-    <header className="flex sticky top-0 bg-background py-1.5 items-center px-2 md:px-2 gap-2">
-      <SidebarToggle />
+    <header className="flex sticky top-0 bg-background py-1.5 items-center px-2 gap-1 sm:gap-2">
+      <SidebarToggle className="max-sm:has-[>svg]:px-2" />
 
       {(!open || windowWidth < 768) && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="outline"
-              className="order-2 md:order-1 md:px-2 px-2 md:h-fit ml-auto md:ml-0"
+              className="order-2 md:order-1 px-2 max-sm:has-[>svg]:px-2 md:h-fit ml-auto md:ml-0"
               onClick={() => {
                 navigate('/');
               }}
             >
               <PlusIcon />
-              <span className="md:sr-only">New</span>
+              <span className="max-sm:sr-only md:sr-only">New</span>
             </Button>
           </TooltipTrigger>
           <TooltipContent>New Chat</TooltipContent>
         </Tooltip>
       )}
 
-      {!isReadonly && <ModelSelector className="order-1 md:order-2" />}
+      {!isReadonly && (
+        <div className="order-1 flex items-center gap-1 sm:gap-2 md:order-2">
+          <ModelSelector className="max-sm:gap-1.5 max-sm:px-2 max-sm:text-xs" />
+          {contextMessages.length > 0 && (
+            <ContextSelector messages={contextMessages} />
+          )}
+        </div>
+      )}
 
       <NavigationMenu />
 
@@ -54,9 +64,4 @@ function PureChatHeader({ isReadonly }: ChatHeaderProps) {
   );
 }
 
-export const ChatHeader = memo(
-  PureChatHeader,
-  (prevProps: ChatHeaderProps, nextProps: ChatHeaderProps) => {
-    return prevProps.isReadonly === nextProps.isReadonly;
-  }
-);
+export const ChatHeader = memo(PureChatHeader);

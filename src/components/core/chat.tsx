@@ -362,7 +362,10 @@ export function Chat({
           linkUrl={`${BASE_URL}/contact`}
           defaultVisible={true}
         /> */}
-        <ChatHeader isReadonly={isReadonly} />
+        <ChatHeader
+          isReadonly={isReadonly}
+          contextMessages={snapshot?.contextMessages ?? initialMessages}
+        />
 
         <Messages
           chatId={id}

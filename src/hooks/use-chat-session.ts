@@ -3,6 +3,7 @@ import type { ChatMessage } from '@/lib/types';
 
 export type ChatSnapshot = {
   messages: ChatMessage[];
+  contextMessages: ChatMessage[];
   status: 'ready' | 'submitted' | 'streaming';
 };
 
@@ -33,7 +34,12 @@ class ChatSession {
   }
 
   update(messages: ChatMessage[], status: ChatSnapshot['status']) {
-    this.snapshot = { messages, status };
+    // Count the sent text now, but wait for streaming to finish before counting the reply.
+    const contextMessages =
+      status === 'streaming'
+        ? (this.snapshot?.contextMessages ?? messages)
+        : messages;
+    this.snapshot = { messages, contextMessages, status };
     this.listeners.forEach(listener => listener());
   }
 

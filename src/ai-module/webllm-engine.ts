@@ -2,6 +2,7 @@ import type { InitProgressReport, WebWorkerMLCEngine } from '@mlc-ai/web-llm';
 
 export const WEBLLM_MODEL_F16 = 'Llama-3.2-1B-Instruct-q4f16_1-MLC';
 export const WEBLLM_MODEL_F32 = 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
+export const WEBLLM_CONTEXT_LIMIT = 4_096;
 
 let adapterPromise: Promise<GPUAdapter | null> | null = null;
 
@@ -27,6 +28,17 @@ type ProgressListener = (report: InitProgressReport) => void;
 
 const listeners = new Set<ProgressListener>();
 const engines = new Map<string, Promise<WebWorkerMLCEngine>>();
+const readyListeners = new Set<() => void>();
+let loadedDefaultEngine: WebWorkerMLCEngine | undefined;
+
+export function getLoadedDefaultEngine() {
+  return loadedDefaultEngine;
+}
+
+export function subscribeToLoadedEngine(listener: () => void) {
+  readyListeners.add(listener);
+  return () => readyListeners.delete(listener);
+}
 
 export function onEngineProgress(listener: ProgressListener): () => void {
   listeners.add(listener);
@@ -51,5 +63,10 @@ export async function getEngine(modelId?: string): Promise<WebWorkerMLCEngine> {
     });
     engines.set(id, engine);
   }
-  return engine;
+  const loaded = await engine;
+  if (!modelId && loadedDefaultEngine !== loaded) {
+    loadedDefaultEngine = loaded;
+    readyListeners.forEach(listener => listener());
+  }
+  return loaded;
 }

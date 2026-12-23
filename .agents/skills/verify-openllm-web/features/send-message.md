@@ -13,6 +13,7 @@ A user sends text from the home page or an open chat and gets a reply under it. 
 - `send-answer` streams a model answer and generates a chat title (hardware GPU only).
 - `send-no-webgpu` explains that the browser cannot run the model.
 - `send-draft` keeps unsent text across a reload.
+- `send-context` shows how much of the 4,096-token context window a chat uses.
 
 ## How to get to it (user POV)
 
@@ -20,6 +21,7 @@ A user sends text from the home page or an open chat and gets a reply under it. 
 - Choose a suggested prompt on an empty chat.
 - Open `/?query=<text>`.
 - Open an existing chat and type there.
+- In a chat with messages, choose the percentage next to the model button to open Context.
 
 ## Driving it with verify.mjs
 
@@ -39,10 +41,17 @@ Preconditions: `$V launch` for the basic steps, `$V launch --webgpu` for `Loadin
 - **Background completion (hardware GPU).** While a reply is pending, choose New and reopen the saved chat before it finishes. Verify the reply finishes and appears in the reopened chat without reloading, then verify it is still there after reload.
 - **Stop during streaming (hardware GPU).** Let some text arrive, then press Stop. No more tokens should appear, the composer should return to ready, and the text already shown should survive reload.
 - **Stop a queued send (hardware GPU).** While one chat is streaming a long reply, choose New, send in the new chat, and press Stop while it waits. Reopen the first chat once it finishes: its answer should be complete, and the stopped chat should have no assistant reply. Send a follow-up in the stopped chat and verify it starts replying without waiting for the stopped send.
-- **Proof.** Run `$V proof send-message/before` before sending and `$V proof send-message/replied` after.
+- **Context estimates and persistence.** With plain `$V launch`, confirm `[data-testid=context-selector]` is absent on an empty chat, even after filling the composer. Send a message and wait for `Service Error`. Open Context: the button's accessible name includes usage, token counts and percentages have `~`, and exactly three rows (Your messages, Model replies, Free space) match the bar and add up to 4,096 tokens. Reload and check the same count. Type another draft without sending it and check that usage does not change.
+- **Context across chats and edits.** Create a second chat with a different length message and reopen each chat from the sidebar. Check each has its own count, then [edit and send](./message-actions.md) a message. Check the count changes after the edit is sent and agrees with the saved conversation after reload.
+- **Context warning and cap.** In a fresh no-WebGPU chat, fill the composer with `$(printf '%0.sword ' {1..2700})` and send. Open Context once the error notice clears. Usage is between 80% and 100% and the panel says `This chat is almost full. Start a new chat for best results.` Paste another `$(printf '%0.sword ' {1..1000})` and confirm the draft leaves the badge unchanged; send it and check `~100%`, a full bar and `~0` free space. Reload and confirm the same result.
+- **Context on keyboard, touch, and themes.** Tab to the percentage, open it with Enter and close it with Escape; focus returns to the button. Capture the panel in light and dark themes. In a `--touch` run at 320px wide (`$V ab set viewport 320 760`), send a message and tap the badge. Check every row fits and tapping outside closes it.
+- **Context when loaded.** With `--webgpu`, send `Hi`. Capture the estimate while the model is loading. Wait for the `~` to disappear from the badge and all counts and percentages in the panel, then Stop before any output. Check that `Hi` still counts, Model replies is zero, and there is no assistant message on screen or in the database. After reload, `Hi` still counts as an estimate until the model is loaded again.
+- **Context after a real reply (hardware GPU).** On the Vercel preview, let a reply complete and verify Model replies, the used total, and Free space update. Send a follow-up and press Stop after some reply text has streamed. Verify usage counts only the retained reply text; reload and check that text is still counted.
+- **Proof.** Run `$V proof send-message/before` before sending and `$V proof send-message/replied` after. Save before/after Context proofs for draft, edit, switching, warning, over-limit, and Stop, plus the light, dark, and phone panels. Check the saved database state for sends, edits, and Stop.
 
 ## Gotchas
 
 - If saving the first message fails, the app reports a save error and leaves no empty chat behind. Retry the send to create the chat.
 - Until a title is generated, the sidebar shows `Untitled` and the tab shows `New chat · OpenLLM`. No title is generated in no-WebGPU mode.
 - The software GPU loads the model but does not answer in a useful time. `Hmm...` that never ends is expected there, not an app defect. Report the hardware-GPU checks as unverified when using this helper.
+- Without WebGPU, saved Service Error text counts under Model replies. On a narrow viewport the temporary error notice may cover the header; wait until it disappears before tapping Context.

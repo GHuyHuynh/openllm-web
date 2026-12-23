@@ -1,0 +1,171 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  getLoadedDefaultEngine,
+  subscribeToLoadedEngine,
+  WEBLLM_CONTEXT_LIMIT,
+} from '@/ai-module/webllm-engine';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import type { ChatMessage } from '@/lib/types';
+import { cn } from '@/lib/utils';
+
+type Counts = { user: number; assistant: number };
+const tokenFormat = new Intl.NumberFormat();
+const warningStyle = 'text-amber-800 dark:text-amber-300';
+
+export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
+  const engine = useSyncExternalStore(
+    subscribeToLoadedEngine,
+    getLoadedDefaultEngine
+  );
+  const { texts, estimate } = useMemo(() => {
+    const texts: { role: keyof Counts; text: string }[] = [];
+    const estimate: Counts = { user: 0, assistant: 0 };
+    for (const { role, parts } of messages) {
+      if (role !== 'user' && role !== 'assistant') continue;
+      const text = parts
+        .filter(part => part.type === 'text')
+        .map(part => part.text)
+        .join('');
+      if (!text) continue;
+      texts.push({ role, text });
+      estimate[role] += Math.ceil(text.length / 4);
+    }
+    return { texts, estimate };
+  }, [messages]);
+  const [exact, setExact] = useState<{
+    texts: typeof texts;
+    engine: typeof engine;
+    counts: Counts;
+  }>();
+
+  useEffect(() => {
+    if (!engine) return;
+    let cancelled = false;
+    // Count on the worker without making the send or reply wait for it.
+    const count = async () => {
+      const counts: Counts = { user: 0, assistant: 0 };
+      try {
+        for (const { role, text } of texts) {
+          counts[role] += (await engine.tokenize(text)).length;
+          if (cancelled) return;
+        }
+        setExact({ texts, engine, counts });
+      } catch {
+        // Keep the estimate if the tokenizer is unavailable.
+      }
+    };
+    void count();
+    return () => {
+      cancelled = true;
+    };
+  }, [engine, texts]);
+
+  const counts =
+    exact && exact.texts === texts && exact.engine === engine
+      ? exact.counts
+      : undefined;
+  const { user, assistant } = counts ?? estimate;
+  const prefix = counts ? '' : '~';
+  const used = user + assistant;
+  const limit = WEBLLM_CONTEXT_LIMIT;
+  const percentage = `${prefix}${Math.min(100, Math.floor((used * 100) / limit))}%`;
+  const warning = used >= limit * 0.8;
+  const rows = [
+    {
+      label: 'Your messages',
+      tokens: user,
+      color: 'bg-blue-600 dark:bg-blue-400',
+    },
+    {
+      label: 'Model replies',
+      tokens: assistant,
+      color: 'bg-violet-600 dark:bg-violet-400',
+    },
+    {
+      label: 'Free space',
+      tokens: Math.max(0, limit - used),
+      color: 'bg-muted-foreground/25',
+    },
+  ];
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          data-testid="context-selector"
+          variant="outline"
+          aria-label={`Context window: ${percentage} used${warning ? ', almost full' : ''}`}
+          className={cn(
+            'px-2 text-xs tabular-nums md:h-[34px]',
+            warning &&
+              `${warningStyle} hover:text-amber-800 dark:hover:text-amber-300`
+          )}
+        >
+          {percentage}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        collisionPadding={8}
+        className="w-80 max-w-[calc(100vw-1rem)]"
+      >
+        <DropdownMenuLabel asChild>
+          <h2>Context</h2>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <div className="space-y-3 p-2 text-xs tabular-nums">
+          <div className="flex justify-between gap-2">
+            <span className={cn('font-medium', warning && warningStyle)}>
+              {percentage} used
+            </span>
+            <span className="text-muted-foreground">
+              {prefix}
+              {tokenFormat.format(used)} / {tokenFormat.format(limit)}
+            </span>
+          </div>
+          <div
+            aria-hidden="true"
+            className="flex h-2 overflow-hidden rounded-full"
+          >
+            {rows.map(({ label, tokens, color }) => (
+              <div key={label} className={color} style={{ flex: tokens }} />
+            ))}
+          </div>
+          <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-2">
+            {rows.map(({ label, tokens, color }) => (
+              <div key={label} className="contents">
+                <span className="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={cn('size-2 rounded-xs', color)}
+                  />
+                  {label}
+                </span>
+                <span className="text-right">
+                  {prefix}
+                  {tokenFormat.format(tokens)}
+                </span>
+                <span className="text-right text-muted-foreground">
+                  {prefix}
+                  {((tokens * 100) / limit).toFixed(1)}%
+                </span>
+              </div>
+            ))}
+          </div>
+          {warning && (
+            <p className={warningStyle}>
+              This chat is almost full. Start a new chat for best results.
+            </p>
+          )}
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
