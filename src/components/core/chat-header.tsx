@@ -27,7 +27,7 @@ function PureChatHeader({ isReadonly, contextMessages }: ChatHeaderProps) {
   const { width: windowWidth } = useWindowSize();
 
   return (
-    <header className="flex sticky top-0 bg-background py-1.5 items-center px-2 gap-1 sm:gap-2">
+    <header className="flex sticky top-0 z-10 bg-background py-1.5 items-center px-2 gap-1 sm:gap-2">
       <SidebarToggle className="max-sm:has-[>svg]:px-2" />
 
       {(!open || windowWidth < 768) && (

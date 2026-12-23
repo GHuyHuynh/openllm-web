@@ -1,3 +1,4 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {
   getLoadedDefaultEngine,
@@ -5,13 +6,7 @@ import {
   WEBLLM_CONTEXT_LIMIT,
 } from '@/ai-module/webllm-engine';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { Separator } from '@/components/ui/separator';
 import type { ChatMessage } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -75,6 +70,9 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
   const prefix = counts ? '' : '~';
   const used = user + assistant;
   const limit = WEBLLM_CONTEXT_LIMIT;
+  const overflow = Math.max(0, used - limit);
+  // Keep the actual totals, but use the same proportional split as the bar.
+  const barTotal = Math.max(used, limit);
   const percentage = `${prefix}${Math.min(100, Math.floor((used * 100) / limit))}%`;
   const warning = used >= limit * 0.8;
   const rows = [
@@ -96,8 +94,8 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
   ];
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <Dialog.Root modal={false}>
+      <Dialog.Trigger asChild>
         <Button
           data-testid="context-selector"
           variant="outline"
@@ -110,16 +108,15 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
         >
           {percentage}
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        collisionPadding={8}
-        className="w-80 max-w-[calc(100vw-1rem)]"
+      </Dialog.Trigger>
+      <Dialog.Content
+        aria-describedby={undefined}
+        className="absolute top-full left-2 w-80 max-w-[calc(100%-1rem)] max-h-[calc(100dvh-4rem)] overflow-auto rounded-md border bg-popover text-popover-foreground p-1 shadow-md outline-none"
       >
-        <DropdownMenuLabel asChild>
-          <h2>Context</h2>
-        </DropdownMenuLabel>
-        <DropdownMenuSeparator />
+        <Dialog.Title className="px-2 py-1.5 text-sm font-medium">
+          Context
+        </Dialog.Title>
+        <Separator className="my-1" />
         <div className="space-y-3 p-2 text-xs tabular-nums">
           <div className="flex justify-between gap-2">
             <span className={cn('font-medium', warning && warningStyle)}>
@@ -139,6 +136,17 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
             ))}
           </div>
           <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-2">
+            {overflow > 0 && (
+              <>
+                <span aria-hidden="true" />
+                <span className="text-right text-muted-foreground">
+                  Total tokens
+                </span>
+                <span className="text-right text-muted-foreground">
+                  Window %
+                </span>
+              </>
+            )}
             {rows.map(({ label, tokens, color }) => (
               <div key={label} className="contents">
                 <span className="flex items-center gap-2">
@@ -154,18 +162,25 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
                 </span>
                 <span className="text-right text-muted-foreground">
                   {prefix}
-                  {((tokens * 100) / limit).toFixed(1)}%
+                  {((tokens * 100) / barTotal).toFixed(1)}%
                 </span>
               </div>
             ))}
           </div>
+          {overflow > 0 && (
+            <p className="text-muted-foreground">
+              {prefix}
+              {tokenFormat.format(overflow)} tokens over the limit. The bar and
+              percentages split the window proportionally.
+            </p>
+          )}
           {warning && (
             <p className={warningStyle}>
               This chat is almost full. Start a new chat for best results.
             </p>
           )}
         </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </Dialog.Content>
+    </Dialog.Root>
   );
 }
