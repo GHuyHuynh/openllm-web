@@ -34,7 +34,7 @@ An agent's "approve" is not enough to merge. Three gates must all pass:
    - fit the limit of 3 auto-merges per 24 hours;
    - not be blocked by the kill switch (an open issue labelled `factory:halt`).
 
-   If the PR passes, the script sets the `factory/review` commit status, labels the PR `factory:automerged` and runs `gh pr merge --auto --squash`. Otherwise it comments why and adds `factory:needs-human`.
+   If the PR passes, the script sets the `factory/review` commit status, labels the PR `factory:automerged` and runs `gh pr merge --auto --squash`. The squash commit credits the maintainer as co-author (`FACTORY_COAUTHOR`). Otherwise it comments why and adds `factory:needs-human`.
 3. **Required CI** (`.github/workflows/ci.yml`, job `checks`): `pnpm build` and the lint ratchet. `main` still has pre-existing ESLint errors, so the ratchet fails a PR only if some file gets *more* errors than on `main`.
 
 The "Protect main" ruleset requires both `checks` and `factory/review`, so GitHub won't merge until both are green. Admins can still bypass it. `.github/workflows/factory-guard.yml` opens a `factory:halt` issue when a production deploy on Vercel fails. Close that issue to resume auto-merging.

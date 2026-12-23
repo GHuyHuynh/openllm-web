@@ -10,13 +10,15 @@
 # Exit: 0 auto-merge enabled, 3 needs a human (reason commented on the PR).
 #
 # Env: REPO (owner/name), FACTORY_AUTOMERGE_MAX_LINES (500),
-#      FACTORY_AUTOMERGE_PER_DAY (3)
+#      FACTORY_AUTOMERGE_PER_DAY (3),
+#      FACTORY_COAUTHOR ("Name <email>" credited on every auto-merge; empty = nobody)
 set -euo pipefail
 
 PR=${1:?usage: automerge.sh <pr-number>}
 REPO=${REPO:-GHuyHuynh/openllm-web}
 MAX_LINES=${FACTORY_AUTOMERGE_MAX_LINES:-500}
 PER_DAY=${FACTORY_AUTOMERGE_PER_DAY:-3}
+COAUTHOR=${FACTORY_COAUTHOR-Huy Huynh <153124375+GHuyHuynh@users.noreply.github.com>}
 
 # Paths a PR may not touch and still merge unattended: CI, the factory itself,
 # dependencies, build and deploy config, lint/type config (no loosening rules),
@@ -106,6 +108,9 @@ fi
 # 8. Hand it to GitHub: merge when the required checks pass.
 gh pr edit "$PR" -R "$REPO" --add-label factory:automerged --remove-label factory:needs-human >/dev/null 2>&1 ||
   gh pr edit "$PR" -R "$REPO" --add-label factory:automerged >/dev/null
-gh pr merge "$PR" -R "$REPO" --auto --squash --delete-branch
+#    --body replaces GitHub's default squash message, so credit the bot here too.
+body='Co-authored-by: openllm-factory[bot] <41898282+github-actions[bot]@users.noreply.github.com>'
+[ -z "$COAUTHOR" ] || body+=$'\n'"Co-authored-by: $COAUTHOR"
+gh pr merge "$PR" -R "$REPO" --auto --squash --delete-branch --body "$body"
 gh pr comment "$PR" -R "$REPO" --body "factory: approved by the factory reviewer and passed the auto-merge policy. GitHub will merge this PR when the required checks pass. To stop all auto-merging, open an issue with the \`factory:halt\` label." >/dev/null
 echo "automerge: enabled for #$PR at ${sha:0:7}"
