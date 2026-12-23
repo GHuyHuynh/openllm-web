@@ -66,6 +66,7 @@ The **weekly audit** (`maintain.sh`) follows [`maintain-verification-skill`](../
 | `automations/verify-maintenance/` | Trigger: weekly cron, enters the `maintain` stage |
 | `run-local.sh`, `review-pr.sh`, `ratchet.sh`, `maintain.sh`, `lib.sh` | The blueprint driver: issue lane, review-an-existing-PR lane, lint ratchet lane, verification skill audit lane |
 | `ci/automerge.sh`, `ci/lint-ratchet.sh` | Auto-merge policy, lint ratchet check |
+| `ci/cleanup-branches.sh` | Deletes the branches of auto-merged PRs (runs with the 30-minute sweep) |
 | `scorers/implement-quality/` | LLM judge for the implement stage |
 
 ## How it runs

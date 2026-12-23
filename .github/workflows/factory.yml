@@ -18,7 +18,7 @@ on:
   issues:
     types: [labeled]
   schedule:
-    - cron: "*/30 * * * *" # sweep: picks up queued issues the event path missed
+    - cron: "*/30 * * * *" # sweep: picks up queued issues the event path missed, deletes merged factory branches
     - cron: "17 6 * * *" # keepalive: refresh the pi login daily even when idle
     - cron: "41 7 * * *" # lint ratchet: fix one file's ESLint errors a day
     - cron: "23 9 * * 1" # maintain: audit the verification skill every Monday
@@ -218,6 +218,21 @@ jobs:
           path: ${{ runner.temp }}/factory/*/.factory-logs/
           include-hidden-files: true # .factory-logs is a hidden folder
           if-no-files-found: ignore
+
+  # GitHub leaves the branch behind when the bot's auto-merge completes.
+  cleanup:
+    if: github.event.schedule == '*/30 * * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: factory/ci
+      - name: Delete the branches of merged factory PRs
+        run: factory/ci/cleanup-branches.sh
 
   keepalive:
     if: github.event.schedule == '17 6 * * *'
