@@ -30,7 +30,6 @@ function PureMultimodalInput({
   status,
   stop,
   messages,
-  setMessages,
   sendMessage,
   className,
 }: {
@@ -40,7 +39,6 @@ function PureMultimodalInput({
   status: UseChatHelpers<ChatMessage>['status'];
   stop: () => void;
   messages: Array<ChatMessage>;
-  setMessages: UseChatHelpers<ChatMessage>['setMessages'];
   sendMessage: SendChatMessage;
   className?: string;
 }) {
@@ -201,7 +199,7 @@ function PureMultimodalInput({
 
       <div className="absolute bottom-0 right-0 p-2 w-fit flex flex-row justify-end">
         {status === 'submitted' || status === 'streaming' ? (
-          <StopButton stop={stop} setMessages={setMessages} />
+          <StopButton stop={stop} />
         ) : (
           <SendButton input={input} submitForm={submitForm} />
         )}
@@ -220,13 +218,7 @@ export const MultimodalInput = memo(
   }
 );
 
-function PureStopButton({
-  stop,
-  setMessages,
-}: {
-  stop: () => void;
-  setMessages: UseChatHelpers<ChatMessage>['setMessages'];
-}) {
+function PureStopButton({ stop }: { stop: () => void }) {
   return (
     <Button
       data-testid="stop-button"
@@ -234,7 +226,6 @@ function PureStopButton({
       onClick={event => {
         event.preventDefault();
         stop();
-        setMessages(messages => messages);
       }}
     >
       <StopIcon size={14} />

@@ -9,37 +9,13 @@ import { getTitleTransport } from '@/ai-module/title-transport';
 import { v4 as uuidv4 } from 'uuid';
 import { deleteAllUserData } from '@/lib/db/queries';
 
-// Promise cache to prevent duplicate concurrent title generation for the same message
-const titlePromiseCache = new Map<string, Promise<string>>();
-
 export async function generateTitleFromUserMessage({
   message,
+  signal,
 }: {
   message: UIMessage;
-}) {
-  if (titlePromiseCache.has(message.id)) {
-    return await titlePromiseCache.get(message.id)!;
-  }
-
-  // Create and cache the promise
-  const titlePromise = generateTitleInternal(message);
-  titlePromiseCache.set(message.id, titlePromise);
-
-  try {
-    const result = await titlePromise;
-
-    // Clean up the promise cache after successful completion
-    setTimeout(() => titlePromiseCache.delete(message.id), 5000);
-
-    return result;
-  } catch {
-    // Remove failed promise from cache immediately
-    titlePromiseCache.delete(message.id);
-    return 'Untitled';
-  }
-}
-
-async function generateTitleInternal(message: UIMessage): Promise<string> {
+  signal: AbortSignal;
+}): Promise<string> {
   try {
     const transport = getTitleTransport();
 
@@ -77,7 +53,7 @@ async function generateTitleInternal(message: UIMessage): Promise<string> {
       chatId: 'title-generation',
       messageId: uuidv4(),
       messages: titleMessages,
-      abortSignal: undefined,
+      abortSignal: signal,
     });
 
     const reader = stream.getReader();

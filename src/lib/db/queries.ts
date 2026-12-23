@@ -19,38 +19,31 @@ export async function getUserById({ id }: { id: string }) {
   }
 }
 
-export async function saveChat({
-  id,
+export async function saveUserMessage({
   userId,
-  title,
+  message,
 }: {
-  id: string;
   userId: string;
-  title: string;
+  message: Omit<DBMessage, 'role'>;
 }) {
   try {
-    return await db.chat.add({
-      id,
-      createdAt: new Date(),
-      userId,
-      title,
+    return await db.transaction('rw', db.chat, db.message, async () => {
+      const id = message.chatId;
+      const isNewChat = !(await db.chat.get(id));
+      if (isNewChat) {
+        await db.chat.add({
+          id,
+          userId,
+          title: '',
+          createdAt: message.createdAt,
+        });
+      }
+      await db.message.add({ ...message, role: 'user' });
+      return isNewChat;
     });
   } catch (error) {
-    // If the chat already exists, that's okay - just return success
-    if (
-      error &&
-      typeof error === 'object' &&
-      'name' in error &&
-      error.name === 'ConstraintError'
-    ) {
-      return; // Chat already exists, which is fine
-    }
-    throw new ChatSDKError(
-      'bad_request:database',
-      `Failed to save chat: ${
-        error instanceof Error ? error.message : 'Unknown error'
-      }`
-    );
+    console.error(error);
+    throw new ChatSDKError('bad_request:database', 'Failed to save message');
   }
 }
 
@@ -185,7 +178,13 @@ export async function saveMessages({
   messages: Array<DBMessage>;
 }) {
   try {
-    return await db.message.bulkAdd(messages);
+    return await db.transaction('rw', db.chat, db.message, async () => {
+      const chatIds = [...new Set(messages.map(message => message.chatId))];
+      const chats = await db.chat.bulkGet(chatIds);
+      if (chats.some(chat => !chat)) return false;
+      await db.message.bulkAdd(messages);
+      return true;
+    });
   } catch (error) {
     console.error(error);
     throw new ChatSDKError('bad_request:database', 'Failed to save messages');
@@ -210,8 +209,10 @@ export async function getMessagesByChatId({ id }: { id: string }) {
 
 export async function deleteChatById({ id }: { id: string }) {
   try {
-    await db.chat.delete(id);
-    await db.message.where('chatId').equals(id).delete();
+    await db.transaction('rw', db.chat, db.message, async () => {
+      await db.chat.delete(id);
+      await db.message.where('chatId').equals(id).delete();
+    });
   } catch (error) {
     console.error(error);
     throw new ChatSDKError(
@@ -224,12 +225,22 @@ export async function deleteChatById({ id }: { id: string }) {
 export async function updateChatById({
   id,
   title,
+  onlyIfUntitled = false,
 }: {
   id: string;
   title: string;
+  onlyIfUntitled?: boolean;
 }) {
   try {
-    await db.chat.update(id, { title });
+    if (onlyIfUntitled) {
+      await db.chat
+        .where('id')
+        .equals(id)
+        .and(chat => !chat.title)
+        .modify({ title });
+    } else {
+      await db.chat.update(id, { title });
+    }
   } catch (error) {
     console.error(error);
     throw new ChatSDKError(
@@ -313,20 +324,12 @@ export async function getMessageCountByUserId({
 
 export async function deleteAllUserData({ userId }: { userId: string }) {
   try {
-    // Delete all messages for chats belonging to this user
-    const userChats = await db.chat.where('userId').equals(userId).toArray();
-
-    const userChatIds = userChats.map(chat => chat.id);
-
-    if (userChatIds.length > 0) {
-      await db.message.where('chatId').anyOf(userChatIds).delete();
-    }
-
-    // Delete all chats for this user
-    await db.chat.where('userId').equals(userId).delete();
-
-    // Delete the user
-    await db.user.delete(userId);
+    await db.transaction('rw', [db.chat, db.message, db.user], async () => {
+      const chatIds = await db.chat.where('userId').equals(userId).primaryKeys();
+      await db.message.where('chatId').anyOf(chatIds).delete();
+      await db.chat.where('userId').equals(userId).delete();
+      await db.user.delete(userId);
+    });
   } catch (error) {
     console.error(error);
     throw new ChatSDKError(
