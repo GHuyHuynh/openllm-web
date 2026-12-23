@@ -70,9 +70,6 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
   const prefix = counts ? '' : '~';
   const used = user + assistant;
   const limit = WEBLLM_CONTEXT_LIMIT;
-  const overflow = Math.max(0, used - limit);
-  // Keep the actual totals, but use the same proportional split as the bar.
-  const barTotal = Math.max(used, limit);
   const percentage = `${prefix}${Math.min(100, Math.floor((used * 100) / limit))}%`;
   const warning = used >= limit * 0.8;
   const rows = [
@@ -136,17 +133,6 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
             ))}
           </div>
           <div className="grid grid-cols-[1fr_auto_auto] gap-x-3 gap-y-2">
-            {overflow > 0 && (
-              <>
-                <span aria-hidden="true" />
-                <span className="text-right text-muted-foreground">
-                  Total tokens
-                </span>
-                <span className="text-right text-muted-foreground">
-                  Window %
-                </span>
-              </>
-            )}
             {rows.map(({ label, tokens, color }) => (
               <div key={label} className="contents">
                 <span className="flex items-center gap-2">
@@ -162,18 +148,11 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
                 </span>
                 <span className="text-right text-muted-foreground">
                   {prefix}
-                  {((tokens * 100) / barTotal).toFixed(1)}%
+                  {((tokens * 100) / limit).toFixed(1)}%
                 </span>
               </div>
             ))}
           </div>
-          {overflow > 0 && (
-            <p className="text-muted-foreground">
-              {prefix}
-              {tokenFormat.format(overflow)} tokens over the limit. The bar and
-              percentages split the window proportionally.
-            </p>
-          )}
           {warning && (
             <p className={warningStyle}>
               This chat is almost full. Start a new chat for best results.
