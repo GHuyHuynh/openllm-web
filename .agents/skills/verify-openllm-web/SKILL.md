@@ -109,6 +109,5 @@ Cleanup stops only the recorded server and this run's browser session. It keeps 
 
 ## Troubleshooting
 
-- **Blank page, no errors, reloading does not help.** The browser cached an outdated `main.tsx`: `index.html` loads it with `?v=BUILD_TIMESTAMP`, and Vite marks that response immutable. Run `cleanup`, then `launch`. This can happen if you change dependencies during a run.
 - **`Port 5391 is already in use`.** Another run or program owns it. Use `VERIFY_RUN` and `VERIFY_PORT`; do not kill the owner.
 - **`dependencies did not settle`.** Usually an import that does not resolve. Run `pnpm build` to see the error.

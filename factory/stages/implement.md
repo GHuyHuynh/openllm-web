@@ -6,7 +6,7 @@ Implement the triaged issue.
    note for any finding you disagree with, giving the reason.
 3. Make the change. Keep the diff minimal.
 4. Run `pnpm build` and `factory/ci/lint-ratchet.sh`. Fix what you broke and
-   re-run until both pass. Leave pre-existing ESLint errors alone. Don't commit a modified `index.html` left behind by a failed build.
+   re-run until both pass. Leave pre-existing ESLint errors alone.
 5. If the change is visible to a user, prove it in the running app. Read
    `.agents/skills/verify-openllm-web/SKILL.md` and follow it: launch, doctor,
    drive the steps that cover the change, save proof, clean up. For a bug,
