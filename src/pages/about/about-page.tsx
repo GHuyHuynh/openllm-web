@@ -17,7 +17,7 @@ const data = {
   preheading: 'OpenLLM',
   heading: 'Make access to AI Free and Open',
   description:
-    'We created OpenLLM to make access to AI Free and Open for everyone. By hosting open source models at Dalhousie University, Halifax, Nova Scotia, Canada, we are able to provide a free and open access to AI for everyone.',
+    'We created OpenLLM to make AI free and open to everyone. The model runs directly in your browser on your device, not on a remote server.',
   button: {
     text: 'Contact Us',
     url: '/contact',
