@@ -181,6 +181,7 @@ function Sidebar({
       className="group peer text-sidebar-foreground hidden md:block"
       data-state={state}
       data-collapsible={state === 'collapsed' ? collapsible : ''}
+      inert={state === 'collapsed' && collapsible === 'offcanvas'}
       data-variant={variant}
       data-side={side}
       data-slot="sidebar"
