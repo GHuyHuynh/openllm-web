@@ -15,6 +15,7 @@ Besides chat, the app has About and Contact pages, explains wrong URLs, and lets
 - Choose the menu button at the top right of a chat, then `Contact` or `About`.
 - Follow `Contact us` in an error reply.
 - Open `/about` or `/contact` directly.
+- On About, follow the `Contact Us` link with the keyboard or mouse.
 - Choose the sun or moon button in the header, then `Light`, `Dark` or `System`.
 
 ## Driving it with verify.mjs
@@ -23,6 +24,7 @@ Preconditions: `$V launch`, on `/`.
 
 - **Menu.** Run `$V ab click 'button:has(svg.lucide-menu)'` and `$V ab find role menuitem click --name About`. Wait with `$V ab wait --fn 'document.title === "About · OpenLLM"'`. The URL is `/about`, the introduction says the model runs directly in your browser, not on a remote server, and the page shows `Contributors`. Run `$V ab back`, then repeat with `Contact`: the title is `Contact · OpenLLM` and the heading is `Contact Us`.
 - **Direct links.** Run `$V ab open http://127.0.0.1:5391/about`, then `/contact`. Same result as the menu.
+- **About to Contact.** On desktop `/about`, start with focus on `Back to Chat`. Press Tab to focus `Contact Us`, then Tab again to focus `View on GitHub`. Press Shift+Tab to return to `Contact Us` and Enter to open `/contact`. Wait for the `Contact · OpenLLM` title and confirm the `Contact Us` heading. Go back to About and click the `Contact Us` link; confirm the same URL, title, and heading. Save proof with focus on the link before Enter and after reaching Contact by keyboard and by mouse.
 - **Unknown page.** Open `/nope`. Wait with `$V ab wait --text 'Page Not Found'`. `$V ab find role button click --name "Go Home"` leads to `/`.
 - **Malformed chat link.** Open `/chat/not-a-uuid`. Wait with `$V ab wait --text 'Chat Not Found'`. `$V ab find role button click --name "Start New Chat"` leads to `/`.
 - **System theme.** On `/`, run `$V ab set media light`, then `$V ab find role button click --name "Toggle theme"` and `$V ab find role menuitem click --name System`. Send a user message containing a fenced JavaScript block, for example ````$V ab fill '[data-testid=multimodal-input]' $'```js\nconst themeProbe = true;\n```'```` and `$V ab click '[data-testid=send-button]'`. Wait for `Service Error` (expected without WebGPU). Check that the page is light and note the color of `const` in the code block. Run `$V ab set media dark`, then `$V ab set media light`, **without reloading**. At each step, check that both the page and the syntax highlighting switch together. Check the page class with `$V ab eval 'document.documentElement.className'` and the token color with `$V ab eval 'getComputedStyle(document.querySelector("[data-testid=message-user] code .token")).color'`.
