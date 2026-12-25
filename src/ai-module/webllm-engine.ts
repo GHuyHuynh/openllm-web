@@ -1,4 +1,5 @@
 import type { InitProgressReport, WebWorkerMLCEngine } from '@mlc-ai/web-llm';
+import { createContextTokenizer } from './webllm-context-tokens';
 
 export const WEBLLM_MODEL_F16 = 'Llama-3.2-1B-Instruct-q4f16_1-MLC';
 export const WEBLLM_MODEL_F32 = 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
@@ -32,13 +33,13 @@ type ProgressListener = (report: InitProgressReport) => void;
 const listeners = new Set<ProgressListener>();
 const engines = new Map<string, Promise<WebWorkerMLCEngine>>();
 const readyListeners = new Set<() => void>();
-let loadedDefaultEngine: WebWorkerMLCEngine | undefined;
+let loadedDefaultTokenizer: ReturnType<typeof createContextTokenizer> | undefined;
 
-export function getLoadedDefaultEngine() {
-  return loadedDefaultEngine;
+export function getLoadedDefaultTokenizer() {
+  return loadedDefaultTokenizer;
 }
 
-export function subscribeToLoadedEngine(listener: () => void) {
+export function subscribeToLoadedTokenizer(listener: () => void) {
   readyListeners.add(listener);
   return () => readyListeners.delete(listener);
 }
@@ -49,7 +50,17 @@ export function onEngineProgress(listener: ProgressListener): () => void {
 }
 
 export async function getEngine(modelId?: string): Promise<WebWorkerMLCEngine> {
-  const id = modelId ?? (await pickDefaultModel());
+  if (modelId !== undefined) return loadEngine(modelId);
+  const id = await pickDefaultModel();
+  const loaded = await loadEngine(id);
+  if (!loadedDefaultTokenizer) {
+    loadedDefaultTokenizer = createContextTokenizer(id);
+    readyListeners.forEach(listener => listener());
+  }
+  return loaded;
+}
+
+function loadEngine(id: string): Promise<WebWorkerMLCEngine> {
   let engine = engines.get(id);
   if (!engine) {
     const worker = new Worker(new URL('./webllm-worker.ts', import.meta.url), {
@@ -66,10 +77,5 @@ export async function getEngine(modelId?: string): Promise<WebWorkerMLCEngine> {
     });
     engines.set(id, engine);
   }
-  const loaded = await engine;
-  if (!modelId && loadedDefaultEngine !== loaded) {
-    loadedDefaultEngine = loaded;
-    readyListeners.forEach(listener => listener());
-  }
-  return loaded;
+  return engine;
 }

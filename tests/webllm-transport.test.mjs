@@ -7,7 +7,7 @@ mock.module('../src/ai-module/webllm-engine', () => ({
 }));
 const { WebLLMChatTransport } =
   await import('../src/ai-module/webllm-transport.ts');
-const { countContextTokens } =
+const { countContextTokens, createContextTokenizer } =
   await import('../src/ai-module/webllm-context-tokens.ts');
 const { getChatSession } = await import('../src/hooks/use-chat-session.ts');
 
@@ -90,17 +90,64 @@ test('Stop closes a queued request without interrupting the active request', asy
   expect(queuedReads, 'the stopped waiter must never call next()').toBe(0);
 }, 3000);
 
-test('Context reuses counts for unchanged text on the same engine', async () => {
-  const tokenize = mock(async text => text.split(' '));
-  const engine = { tokenize };
+test('Context reuses unchanged text and evicts old text by size', async () => {
+  const tokenizer = mock(async text => text.length);
   const signal = new AbortController().signal;
-  expect(await countContextTokens({ engine, text: 'Hello', signal })).toBe(1);
-  expect(await countContextTokens({ engine, text: 'Hello', signal })).toBe(1);
-  expect(tokenize).toHaveBeenCalledTimes(1);
-  expect(await countContextTokens({ engine, text: 'Hello again', signal })).toBe(2);
-  expect(await countContextTokens({ engine: { tokenize }, text: 'Hello', signal })).toBe(1);
-  expect(tokenize).toHaveBeenCalledTimes(3);
+  const first = 'a'.repeat(24 * 1024);
+  const second = 'b'.repeat(24 * 1024);
+  const third = 'c'.repeat(24 * 1024);
+  const oversized = 'd'.repeat(128 * 1024);
+  const count = text => countContextTokens({ tokenizer, text, signal });
+
+  expect(await count(first)).toBe(first.length);
+  await count(second);
+  await count(first); // Still cached, and now more recent than second.
+  expect(tokenizer).toHaveBeenCalledTimes(2);
+  await count(third); // Cannot keep all three strings.
+  await count(first);
+  expect(tokenizer).toHaveBeenCalledTimes(3);
+  await count(second);
+  expect(tokenizer).toHaveBeenCalledTimes(4);
+  expect(await count(oversized)).toBe(oversized.length);
+  await count(oversized);
+  await count(second);
+  expect(tokenizer).toHaveBeenCalledTimes(6);
 });
+
+test('a send can finish while an earlier count is still in the tokenizer worker', async () => {
+  const originalWorker = globalThis.Worker;
+  const counting = Promise.withResolvers();
+  const inferenceTokenize = mock(() => new Promise(() => {}));
+  globalThis.testWebLLMEngine = {
+    tokenize: inferenceTokenize,
+    chat: { completions: { async *create() { yield chunk('reply'); } } },
+  };
+  globalThis.Worker = class extends EventTarget {
+    constructor(url) {
+      super();
+      expect(url.pathname).toEndWith('/webllm-context-worker.ts');
+    }
+    postMessage({ text }, [port]) {
+      expect(text).toBe('Earlier count');
+      counting.resolve(port);
+    }
+  };
+  const signal = new AbortController().signal;
+  let port;
+  try {
+    const tokenizer = createContextTokenizer('Llama-3.2-1B-Instruct-q4f32_1-MLC');
+    const count = countContextTokens({ tokenizer, text: 'Earlier count', signal });
+    port = await counting.promise;
+    const reply = await Array.fromAsync(await send('later send'));
+    expect(reply).toContainEqual(expect.objectContaining({ type: 'text-delta', delta: 'reply' }));
+    expect(inferenceTokenize).not.toHaveBeenCalled();
+    port.postMessage(2);
+    expect(await count).toBe(2);
+  } finally {
+    port?.close();
+    globalThis.Worker = originalWorker;
+  }
+}, 3000);
 
 test('Context cache misses wait for starting and queued inference', async () => {
   const creating = Promise.withResolvers();
@@ -108,9 +155,8 @@ test('Context cache misses wait for starting and queued inference', async () => 
   const finishActive = Promise.withResolvers();
   const queuedStreaming = Promise.withResolvers();
   const finishQueued = Promise.withResolvers();
-  const tokenize = mock(async () => [1]);
+  const tokenize = mock(async () => 1);
   const engine = {
-    tokenize,
     chat: {
       completions: {
         async create({ messages }) {
@@ -135,8 +181,8 @@ test('Context cache misses wait for starting and queued inference', async () => 
   const signal = new AbortController().signal;
   const abandoned = new AbortController();
   // A send starting in the same turn as the count must get priority.
-  const count = countContextTokens({ engine, text: 'current', signal });
-  const discarded = countContextTokens({ engine, text: 'old', signal: abandoned.signal }).catch(error => error);
+  const count = countContextTokens({ tokenizer: tokenize, text: 'current', signal });
+  const discarded = countContextTokens({ tokenizer: tokenize, text: 'old', signal: abandoned.signal }).catch(error => error);
   const active = send('active');
   try {
     await Bun.sleep(10);
@@ -165,9 +211,8 @@ test('Context waits from submit through delayed user and title writes', async ()
   const userWrite = Promise.withResolvers();
   const titleWrite = Promise.withResolvers();
   const savingTitle = Promise.withResolvers();
-  const tokenize = mock(async () => [1]);
+  const tokenize = mock(async () => 1);
   const engine = {
-    tokenize,
     chat: {
       completions: {
         async *create() {
@@ -181,7 +226,7 @@ test('Context waits from submit through delayed user and title writes', async ()
   const request = { controller: new AbortController(), saving: true };
   const text = 'New message';
   const signal = new AbortController().signal;
-  await countContextTokens({ engine, text: 'Previous message', signal });
+  await countContextTokens({ tokenizer: tokenize, text: 'Previous message', signal });
   tokenize.mockClear();
   session.request = request;
   session.update(
@@ -202,9 +247,9 @@ test('Context waits from submit through delayed user and title writes', async ()
     }
   })();
 
-  const count = countContextTokens({ engine, text, signal });
+  const count = countContextTokens({ tokenizer: tokenize, text, signal });
   let cachedCount;
-  const cached = countContextTokens({ engine, text: 'Previous message', signal })
+  const cached = countContextTokens({ tokenizer: tokenize, text: 'Previous message', signal })
     .then(value => { cachedCount = value; });
   try {
     await Bun.sleep(10);
@@ -231,10 +276,10 @@ test('Context waits from submit through delayed user and title writes', async ()
 test('Stop releases the Context reservation even while saving the user message', async () => {
   const session = getChatSession('stop-during-write');
   const request = { controller: new AbortController(), saving: true };
-  const tokenize = mock(async () => [1]);
+  const tokenize = mock(async () => 1);
   session.request = request;
   const count = countContextTokens({
-    engine: { tokenize },
+    tokenizer: tokenize,
     text: 'Stopped',
     signal: new AbortController().signal,
   });

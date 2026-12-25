@@ -2,8 +2,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { countContextTokens } from '@/ai-module/webllm-context-tokens';
 import {
-  getLoadedDefaultEngine,
-  subscribeToLoadedEngine,
+  getLoadedDefaultTokenizer,
+  subscribeToLoadedTokenizer,
   WEBLLM_CONTEXT_LIMIT,
 } from '@/ai-module/webllm-engine';
 import { Button } from '@/components/ui/button';
@@ -16,9 +16,9 @@ const tokenFormat = new Intl.NumberFormat();
 const warningStyle = 'text-amber-800 dark:text-amber-300';
 
 export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
-  const engine = useSyncExternalStore(
-    subscribeToLoadedEngine,
-    getLoadedDefaultEngine
+  const tokenizer = useSyncExternalStore(
+    subscribeToLoadedTokenizer,
+    getLoadedDefaultTokenizer
   );
   const { texts, estimate } = useMemo(() => {
     const texts: { role: keyof Counts; text: string }[] = [];
@@ -37,32 +37,32 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
   }, [messages]);
   const [exact, setExact] = useState<{
     texts: typeof texts;
-    engine: typeof engine;
+    tokenizer: typeof tokenizer;
     counts: Counts;
   }>();
 
   useEffect(() => {
-    if (!engine) return;
+    if (!tokenizer) return;
     const controller = new AbortController();
     const { signal } = controller;
     const count = async () => {
       const counts: Counts = { user: 0, assistant: 0 };
       try {
         for (const { role, text } of texts) {
-          counts[role] += await countContextTokens({ engine, text, signal });
+          counts[role] += await countContextTokens({ tokenizer, text, signal });
           if (signal.aborted) return;
         }
-        setExact({ texts, engine, counts });
+        setExact({ texts, tokenizer, counts });
       } catch {
         // Keep the estimate if the tokenizer is unavailable.
       }
     };
     void count();
     return () => controller.abort();
-  }, [engine, texts]);
+  }, [tokenizer, texts]);
 
   const counts =
-    exact && exact.texts === texts && exact.engine === engine
+    exact && exact.texts === texts && exact.tokenizer === tokenizer
       ? exact.counts
       : undefined;
   const { user, assistant } = counts ?? estimate;
