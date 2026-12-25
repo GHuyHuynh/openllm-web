@@ -1,5 +1,5 @@
 import { SparklesIcon, GitIcon } from '@/components/ui/icons';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { HoverEffect } from '@/components/ui/hover-effect';
 import { ArrowLeft } from 'lucide-react';
@@ -116,9 +116,7 @@ export function AboutPage() {
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-3 pb-12">
               <Button size="lg" asChild>
-                <a onClick={() => navigate(data.button.url)}>
-                  {data.button.text}
-                </a>
+                <Link to={data.button.url}>{data.button.text}</Link>
               </Button>
               <Button size="lg" variant="outline" asChild>
                 <a
