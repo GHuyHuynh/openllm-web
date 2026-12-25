@@ -21,7 +21,7 @@ Besides chat, the app has About and Contact pages, explains wrong URLs, and lets
 
 Preconditions: `$V launch`, on `/`.
 
-- **Menu.** Run `$V ab click 'button:has(svg.lucide-menu)'` and `$V ab find role menuitem click --name About`. Wait with `$V ab wait --fn 'document.title === "About · OpenLLM"'`. The URL is `/about` and the page shows `Contributors`. Run `$V ab back`, then repeat with `Contact`: the title is `Contact · OpenLLM` and the heading is `Contact Us`.
+- **Menu.** Run `$V ab click 'button:has(svg.lucide-menu)'` and `$V ab find role menuitem click --name About`. Wait with `$V ab wait --fn 'document.title === "About · OpenLLM"'`. The URL is `/about`, the introduction says the model runs directly in your browser, not on a remote server, and the page shows `Contributors`. Run `$V ab back`, then repeat with `Contact`: the title is `Contact · OpenLLM` and the heading is `Contact Us`.
 - **Direct links.** Run `$V ab open http://127.0.0.1:5391/about`, then `/contact`. Same result as the menu.
 - **Unknown page.** Open `/nope`. Wait with `$V ab wait --text 'Page Not Found'`. `$V ab find role button click --name "Go Home"` leads to `/`.
 - **Malformed chat link.** Open `/chat/not-a-uuid`. Wait with `$V ab wait --text 'Chat Not Found'`. `$V ab find role button click --name "Start New Chat"` leads to `/`.
