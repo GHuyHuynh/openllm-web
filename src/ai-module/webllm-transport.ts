@@ -5,6 +5,7 @@ import type {
 } from '@mlc-ai/web-llm';
 import { ChatSDKError } from '@/lib/errors';
 import { getEngine, hasWebGPU } from './webllm-engine';
+import { reserveInference } from './webllm-inference-priority';
 
 type StreamingCallbacks = {
   onStreamingUpdate?: (messageId: string, content: string) => void;
@@ -37,11 +38,6 @@ function toCompletionMessage(message: UIMessage): ChatCompletionMessageParam {
 }
 
 const inferenceQueues = new WeakMap<WebWorkerMLCEngine, Promise<void>>();
-const pendingInference = new Set<Promise<void>>();
-
-export function getPendingInference() {
-  if (pendingInference.size) return Promise.all(pendingInference);
-}
 
 export class WebLLMChatTransport implements ChatTransport<UIMessage> {
   private model: string | undefined;
@@ -56,15 +52,8 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
     options: SendMessagesOptions
   ): Promise<ReadableStream<UIMessageChunk>> {
     options.abortSignal?.throwIfAborted();
-    let resolve = () => {};
-    const pending = new Promise<void>(done => {
-      resolve = done;
-    });
-    pendingInference.add(pending);
-    const finish = () => {
-      pendingInference.delete(pending);
-      resolve();
-    };
+    // Stop can close the UI stream before the worker has cleaned up.
+    const finish = reserveInference();
     try {
       return await this.startStream({ options, finish });
     } catch (error) {

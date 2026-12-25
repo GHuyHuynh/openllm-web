@@ -1,5 +1,5 @@
 import type { WebWorkerMLCEngine } from '@mlc-ai/web-llm';
-import { getPendingInference } from './webllm-transport';
+import { getPendingInference } from './webllm-inference-priority';
 
 const countsByEngine = new WeakMap<
   WebWorkerMLCEngine,
@@ -21,12 +21,9 @@ export async function countContextTokens({
     counts = new Map();
     countsByEngine.set(engine, counts);
   }
-  const cached = counts.get(text);
-  if (cached) return cached;
-
-  // Let sends register first. Never post another tokenizer job while a send
-  // is starting, queued or streaming on the worker (including title requests).
-  await new Promise(resolve => setTimeout(resolve, 0));
+  // Let sends register first. Keep the estimate until the send has finished,
+  // including time spent saving before either transport begins.
+  if (!counts.has(text)) await new Promise(resolve => setTimeout(resolve, 0));
   for (
     let pending = getPendingInference();
     pending;

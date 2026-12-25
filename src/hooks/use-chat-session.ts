@@ -1,6 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react';
 import type { ChatId } from '@/lib/ids';
 import type { ChatMessage } from '@/lib/types';
+import { reserveInference } from '@/ai-module/webllm-inference-priority';
 
 export type ChatSnapshot = {
   messages: ChatMessage[];
@@ -17,13 +18,27 @@ const sessions = new Map<ChatId, ChatSession>();
 
 class ChatSession {
   snapshot?: ChatSnapshot;
-  request?: ChatRequest;
+  private activeRequest?: { request: ChatRequest; releaseInference: () => void };
   private listeners = new Set<() => void>();
 
   private readonly id: ChatId;
 
   constructor(id: ChatId) {
     this.id = id;
+  }
+
+  get request() {
+    return this.activeRequest?.request;
+  }
+
+  set request(request: ChatRequest | undefined) {
+    this.activeRequest?.releaseInference();
+    // Reserve before publishing the submitted text, including while saving the
+    // message or title. Stop releases this reservation, not the transport's.
+    this.activeRequest = request && {
+      request,
+      releaseInference: reserveInference(request.controller.signal),
+    };
   }
 
   subscribe(listener: () => void) {

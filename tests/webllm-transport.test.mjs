@@ -9,6 +9,7 @@ const { WebLLMChatTransport } =
   await import('../src/ai-module/webllm-transport.ts');
 const { countContextTokens } =
   await import('../src/ai-module/webllm-context-tokens.ts');
+const { getChatSession } = await import('../src/hooks/use-chat-session.ts');
 
 function send(chatId, abortSignal) {
   return new WebLLMChatTransport().sendMessages({
@@ -159,3 +160,91 @@ test('Context cache misses wait for starting and queued inference', async () => 
     await active;
   }
 });
+
+test('Context waits from submit through delayed user and title writes', async () => {
+  const userWrite = Promise.withResolvers();
+  const titleWrite = Promise.withResolvers();
+  const savingTitle = Promise.withResolvers();
+  const tokenize = mock(async () => [1]);
+  const engine = {
+    tokenize,
+    chat: {
+      completions: {
+        async *create() {
+          yield chunk('text');
+        },
+      },
+    },
+  };
+  globalThis.testWebLLMEngine = engine;
+  const session = getChatSession('delayed-writes');
+  const request = { controller: new AbortController(), saving: true };
+  const text = 'New message';
+  const signal = new AbortController().signal;
+  await countContextTokens({ engine, text: 'Previous message', signal });
+  tokenize.mockClear();
+  session.request = request;
+  session.update(
+    [{ id: 'message', role: 'user', parts: [{ type: 'text', text }] }],
+    'submitted'
+  );
+
+  const run = (async () => {
+    try {
+      await userWrite.promise;
+      request.saving = false;
+      await Array.fromAsync(await send('title', request.controller.signal));
+      savingTitle.resolve();
+      await titleWrite.promise;
+      await Array.fromAsync(await send('reply', request.controller.signal));
+    } finally {
+      session.finish(request);
+    }
+  })();
+
+  const count = countContextTokens({ engine, text, signal });
+  let cachedCount;
+  const cached = countContextTokens({ engine, text: 'Previous message', signal })
+    .then(value => { cachedCount = value; });
+  try {
+    await Bun.sleep(10);
+    expect(tokenize).not.toHaveBeenCalled();
+    expect(cachedCount).toBeUndefined();
+    userWrite.resolve();
+    await savingTitle.promise;
+    await Bun.sleep(10);
+    expect(tokenize).not.toHaveBeenCalled();
+    expect(cachedCount).toBeUndefined();
+    titleWrite.resolve();
+    expect(await count).toBe(1);
+    await cached;
+    expect(cachedCount).toBe(1);
+    expect(tokenize).toHaveBeenCalledTimes(1);
+    expect(session.snapshot.status).toBe('ready');
+  } finally {
+    userWrite.resolve();
+    titleWrite.resolve();
+    await run;
+  }
+});
+
+test('Stop releases the Context reservation even while saving the user message', async () => {
+  const session = getChatSession('stop-during-write');
+  const request = { controller: new AbortController(), saving: true };
+  const tokenize = mock(async () => [1]);
+  session.request = request;
+  const count = countContextTokens({
+    engine: { tokenize },
+    text: 'Stopped',
+    signal: new AbortController().signal,
+  });
+  try {
+    await Bun.sleep(10);
+    expect(tokenize).not.toHaveBeenCalled();
+    request.controller.abort();
+    expect(await count).toBe(1);
+    expect(session.request).toBe(request);
+  } finally {
+    session.finish(request);
+  }
+}, 3000);
