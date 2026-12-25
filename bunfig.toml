@@ -1,0 +1,60 @@
+[run]
+# Run Vite and other package binaries on Bun instead of Node.
+bun = true
+
+[test]
+root = "tests"
+
+[lint]
+typeAware = false
+reportUnusedDisableDirectives = "error"
+
+[lint.categories]
+correctness = "error"
+
+[lint.rules]
+"import/*" = "off"
+"jsx-a11y/*" = "off"
+"promise/*" = "off"
+"no-case-declarations" = "error"
+"no-empty" = "error"
+"no-fallthrough" = "error"
+"no-prototype-builtins" = "error"
+"no-redeclare" = "error"
+"no-regex-spaces" = "error"
+"no-unexpected-multiline" = "error"
+"no-array-constructor" = "error"
+"no-unused-expressions" = "error"
+"no-unused-vars" = [
+  "error",
+  { ignoreRestSiblings = true, varsIgnorePattern = "^_exhaustive$" },
+]
+"no-var" = "error"
+"prefer-const" = "error"
+"prefer-rest-params" = "error"
+"prefer-spread" = "error"
+"no-console" = ["error", { allow = ["warn", "error"] }]
+"@typescript-eslint/ban-ts-comment" = "error"
+"@typescript-eslint/no-empty-object-type" = "error"
+"@typescript-eslint/no-namespace" = "error"
+"@typescript-eslint/no-require-imports" = "error"
+"@typescript-eslint/no-unnecessary-type-constraint" = "error"
+"@typescript-eslint/no-unsafe-function-type" = "error"
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-non-null-assertion" = "error"
+"@typescript-eslint/consistent-type-assertions" = [
+  "error",
+  { assertionStyle = "never" },
+]
+"react-hooks/rules-of-hooks" = "error"
+"react-hooks/exhaustive-deps" = "error"
+"react/only-export-components" = ["error", { allowConstantExport = true }]
+
+[[lint.overrides]]
+files = ["**/*.mjs"]
+rules = { "no-console" = "off" }
+
+[fmt]
+singleQuote = true
+trailingComma = "es5"
+arrowParens = "avoid"

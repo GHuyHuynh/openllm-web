@@ -9,6 +9,7 @@ import {
 import { Markdown } from '@/components/core/markdown';
 import { MessageActions } from '@/components/core/message-actions';
 import equal from 'fast-deep-equal';
+import { getDisplayText, isErrorText } from '@/lib/error-reply';
 import { cn, sanitizeText } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,6 +38,9 @@ const PurePreviewMessage = ({
   requiresScrollPadding: boolean;
 }) => {
   const [mode, setMode] = useState<'view' | 'edit'>('view');
+  const isErrorReply = message.parts.some(
+    part => part.type === 'text' && isErrorText(part.text)
+  );
 
   return (
     <AnimatePresence>
@@ -62,20 +66,12 @@ const PurePreviewMessage = ({
                 'size-8 flex items-center rounded-full justify-center ring-1 shrink-0 ring-border bg-background',
                 {
                   'bg-red-100 dark:bg-red-900/30 ring-red-300 dark:ring-red-700 text-red-600 dark:text-red-400':
-                    message.parts?.some(
-                      part =>
-                        part.type === 'text' &&
-                        part.text.startsWith('[ERROR_MESSAGE]')
-                    ),
+                    isErrorReply,
                 }
               )}
             >
               <div className="translate-y-px">
-                {message.parts?.some(
-                  part =>
-                    part.type === 'text' &&
-                    part.text.startsWith('[ERROR_MESSAGE]')
-                ) ? (
+                {isErrorReply ? (
                   <WarningIcon size={14} />
                 ) : (
                   <SparklesIcon size={14} />
@@ -89,7 +85,7 @@ const PurePreviewMessage = ({
               'min-h-96': message.role === 'assistant' && requiresScrollPadding,
             })}
           >
-            {message.parts?.map((part, index) => {
+            {message.parts.map((part, index) => {
               const { type } = part;
               const key = `message-${message.id}-part-${index}`;
 
@@ -105,9 +101,6 @@ const PurePreviewMessage = ({
 
               if (type === 'text') {
                 if (mode === 'view') {
-                  // Just use the text from the message part directly
-                  const displayText = part.text;
-
                   return (
                     <div key={key} className="flex flex-row gap-2 items-start">
                       {message.role === 'user' && !isReadonly && (
@@ -135,36 +128,32 @@ const PurePreviewMessage = ({
                             message.role === 'user',
                           'bg-red-50 dark:bg-red-950/20 border-l-4 border-l-red-500 dark:border-l-red-400 border border-red-200 dark:border-red-800 px-4 py-3 rounded-lg shadow-sm':
                             message.role === 'assistant' &&
-                            displayText.startsWith('[ERROR_MESSAGE]'),
+                            isErrorText(part.text),
                         })}
                       >
                         <Markdown>
-                          {sanitizeText(
-                            displayText.startsWith('[ERROR_MESSAGE]')
-                              ? displayText.replace('[ERROR_MESSAGE] ', '')
-                              : displayText
-                          )}
+                          {sanitizeText(getDisplayText(part.text))}
                         </Markdown>
                       </div>
                     </div>
                   );
                 }
 
-                if (mode === 'edit') {
-                  return (
-                    <div key={key} className="flex flex-row gap-2 items-start">
-                      <div className="size-8" />
+                return (
+                  <div key={key} className="flex flex-row gap-2 items-start">
+                    <div className="size-8" />
 
-                      <MessageEditor
-                        key={message.id}
-                        message={message}
-                        setMode={setMode}
-                        editMessage={editMessage}
-                      />
-                    </div>
-                  );
-                }
+                    <MessageEditor
+                      key={message.id}
+                      message={message}
+                      setMode={setMode}
+                      editMessage={editMessage}
+                    />
+                  </div>
+                );
               }
+
+              return null;
             })}
 
             {!isReadonly && (
@@ -185,12 +174,12 @@ export const PreviewMessage = memo(
   PurePreviewMessage,
   (prevProps, nextProps) => {
     if (prevProps.isLoading !== nextProps.isLoading) return false;
+    if (prevProps.editMessage !== nextProps.editMessage) return false;
     if (prevProps.message.id !== nextProps.message.id) return false;
     if (prevProps.requiresScrollPadding !== nextProps.requiresScrollPadding)
       return false;
     if (!equal(prevProps.message.parts, nextProps.message.parts)) return false;
 
-    // Always re-render when loading (for streaming updates)
     if (nextProps.isLoading) return false;
 
     return true;

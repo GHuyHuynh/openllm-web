@@ -2,87 +2,66 @@ import { useState, useEffect } from 'react';
 import { getMessagesByChatId, getChatById } from '@/lib/db/queries';
 import { convertToUIMessages } from '@/lib/utils';
 import type { ChatMessage } from '@/lib/types';
+import type { ChatId, UserId } from '@/lib/ids';
 import { useUserId } from '@/hooks/use-user-id';
 import { ChatSDKError } from '@/lib/errors';
 
-interface UseChatMessagesReturn {
-  messages: ChatMessage[];
-  isLoading: boolean;
-  error: Error | null;
-  chatExists: boolean;
+type LoadedChat =
+  | { kind: 'unsaved' }
+  | { kind: 'saved'; messages: ChatMessage[] }
+  | { kind: 'error'; error: Error };
+
+export type ChatMessagesState = { kind: 'loading' } | LoadedChat;
+
+const loading: ChatMessagesState = { kind: 'loading' };
+
+async function loadChat({
+  chatId,
+  userId,
+}: {
+  chatId: ChatId;
+  userId: UserId;
+}): Promise<LoadedChat> {
+  try {
+    const chat = await getChatById({ id: chatId });
+    if (!chat) return { kind: 'unsaved' };
+
+    if (chat.userId !== userId) {
+      throw new ChatSDKError({
+        type: 'forbidden',
+        surface: 'chat',
+        cause: 'You do not have access to this chat',
+      });
+    }
+
+    const messages = await getMessagesByChatId({ id: chatId });
+    return { kind: 'saved', messages: convertToUIMessages(messages) };
+  } catch (error) {
+    return {
+      kind: 'error',
+      error:
+        error instanceof Error
+          ? error
+          : new Error('Failed to load chat messages'),
+    };
+  }
 }
 
-export function useChatMessages(chatId: string): UseChatMessagesReturn {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
-  const [chatExists, setChatExists] = useState(false);
+export function useChatMessages(chatId: ChatId): ChatMessagesState {
   const userId = useUserId();
+  const [loaded, setLoaded] = useState<{ chatId: ChatId; chat: LoadedChat }>();
 
   useEffect(() => {
     let isCancelled = false;
 
-    async function loadMessages() {
-      if (!chatId || !userId) {
-        setIsLoading(false);
-        return;
-      }
-
-      try {
-        setIsLoading(true);
-        setError(null);
-
-        // First, check if the chat exists and belongs to the current user
-        const chat = await getChatById({ id: chatId });
-
-        if (!chat) {
-          setChatExists(false);
-          setMessages([]);
-          setIsLoading(false);
-          return;
-        }
-
-        if (chat.userId !== userId) {
-          throw new ChatSDKError(
-            'forbidden:chat',
-            'You do not have access to this chat'
-          );
-        }
-
-        setChatExists(true);
-
-        const dbMessages = await getMessagesByChatId({ id: chatId });
-
-        if (!isCancelled) {
-          const uiMessages = convertToUIMessages(dbMessages);
-          setMessages(uiMessages);
-        }
-      } catch (err) {
-        if (!isCancelled) {
-          setError(
-            err instanceof Error
-              ? err
-              : new Error('Failed to load chat messages')
-          );
-        }
-      } finally {
-        if (!isCancelled) {
-          setIsLoading(false);
-        }
-      }
-    }
-
-    loadMessages();
+    void loadChat({ chatId, userId }).then(chat => {
+      if (!isCancelled) setLoaded({ chatId, chat });
+    });
 
     return () => {
       isCancelled = true;
     };
   }, [chatId, userId]);
 
-  return {
-    messages,
-    isLoading,
-    error,
-    chatExists,
-  };
+  return loaded?.chatId === chatId ? loaded.chat : loading;
 }

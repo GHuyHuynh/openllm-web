@@ -1,6 +1,5 @@
 import { cn } from '@/lib/utils';
 import { AnimatePresence, motion } from 'motion/react';
-import { Link } from 'react-router';
 import { useState } from 'react';
 import { GithubIcon, LinkedinIcon } from 'lucide-react';
 
@@ -26,10 +25,8 @@ export const HoverEffect = ({
       )}
     >
       {items.map((item, idx) => (
-        <Link
-          to={item.linkedin}
+        <div
           key={item.linkedin}
-          target="_blank"
           className="relative group block p-2 h-full w-full"
           onMouseEnter={() => setHoveredIndex(idx)}
           onMouseLeave={() => setHoveredIndex(null)}
@@ -61,10 +58,20 @@ export const HoverEffect = ({
                 />
                 <div className="absolute inset-0 rounded-full bg-gradient-to-t from-black/20 to-transparent dark:from-white/10"></div>
               </div>
-              <CardTitle className="mb-6">{item.name}</CardTitle>
-              <div className="flex gap-6 justify-center">
+              <CardTitle className="mb-6">
+                <a
+                  href={item.linkedin}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="after:absolute after:inset-0"
+                >
+                  {item.name}
+                </a>
+              </CardTitle>
+              <div className="relative z-10 flex gap-6 justify-center">
                 <a
                   href={item.github}
+                  aria-label={`${item.name} on GitHub`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:scale-110 transition-all duration-200 p-2 rounded-lg hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50"
@@ -73,6 +80,7 @@ export const HoverEffect = ({
                 </a>
                 <a
                   href={item.linkedin}
+                  aria-label={`${item.name} on LinkedIn`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white hover:scale-110 transition-all duration-200 p-2 rounded-lg hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50"
@@ -82,7 +90,7 @@ export const HoverEffect = ({
               </div>
             </div>
           </Card>
-        </Link>
+        </div>
       ))}
     </div>
   );
@@ -102,9 +110,7 @@ export const Card = ({
         className
       )}
     >
-      <div className="relative z-50">
-        <div className="p-4">{children}</div>
-      </div>
+      <div className="p-4">{children}</div>
     </div>
   );
 };

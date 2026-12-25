@@ -1,6 +1,9 @@
 import { createContext, useContext } from 'react';
+import { z } from 'zod';
 
-export type Theme = 'dark' | 'light' | 'system';
+export const themeSchema = z.enum(['dark', 'light', 'system']);
+
+export type Theme = z.infer<typeof themeSchema>;
 
 type ThemeProviderState = {
   theme: Theme;

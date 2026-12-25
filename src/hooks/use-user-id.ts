@@ -1,22 +1,17 @@
-/**
- * Gets the user ID from UserProvider context.
- * Must be used within a UserProvider. Throws error if used outside.
- *
- * Use when: Component is inside UserProvider (most app components).
- * Preferred over useUser() for better performance - no extra React Query subscription.
- */
 import { createContext, useContext } from 'react';
 import { ChatSDKError } from '@/lib/errors';
+import type { UserId } from '@/lib/ids';
 
-export const UserContext = createContext<string>('');
+export const UserContext = createContext<UserId | null>(null);
 
 export function useUserId() {
   const context = useContext(UserContext);
   if (!context) {
-    throw new ChatSDKError(
-      'bad_request:auth',
-      'useUserId must be used within a UserProvider'
-    );
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'auth',
+      cause: 'useUserId must be used within a UserProvider',
+    });
   }
   return context;
 }

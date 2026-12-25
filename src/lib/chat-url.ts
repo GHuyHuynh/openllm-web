@@ -1,10 +1,10 @@
 import { matchPath } from 'react-router';
+import type { ChatId } from '@/lib/ids';
 import { BASE_URL } from '@/constants/constants';
 
 const chatUrlChange = 'openllm:chat-url-change';
 
-export function replaceChatUrl(chatId: string) {
-  // Keep the current chat mounted instead of navigating through React Router.
+export function replaceChatUrl(chatId: ChatId) {
   window.history.replaceState({}, '', `${BASE_URL}/chat/${chatId}`);
   window.dispatchEvent(new Event(chatUrlChange));
 }

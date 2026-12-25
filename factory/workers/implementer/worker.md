@@ -16,7 +16,9 @@ them. In short:
   `src/lib` (Dexie queries live in `src/lib/db/queries.ts`, the schema in
   `src/lib/db/schema.ts`), `src/ai-module` (WebLLM engine, transport and
   worker), `src/actions` and `src/constants`.
-- Use strict TypeScript and avoid `any`. Write functional components with
+- Use strict TypeScript and follow
+  `.agents/skills/typescript-best-practices/SKILL.md`: no `any`, no `as` casts,
+  no `!`. `bun run lint` enforces those three. Write functional components with
   hooks. Style with Tailwind classes and follow the existing patterns.
 - If you change the Dexie schema, add a new version with a migration. Never
   edit an existing version in place, because users' data lives in their
@@ -25,20 +27,19 @@ them. In short:
   conventional commit messages (`feat:`, `fix:`, `chore:`, ...).
 
 One issue, one PR. Make the smallest diff that meets the acceptance
-criteria. If you find pre-existing problems (such as ESLint errors already on
-`main`), mention them in the PR; do not fix them, and never open a second PR.
-The daily lint ratchet fixes pre-existing lint errors. Do not reformat
-files you did not otherwise change, do not upgrade dependencies, and do not
+criteria. If you find pre-existing problems (such as a bug next to the
+code you change), mention them in the PR; do not fix them, and never open a second PR.
+Do not reformat files you did not otherwise change, do not upgrade dependencies, and do not
 touch `vercel.json` unless the issue asks you to.
 
-`pnpm build` rewrites `index.html` and then restores it. If a build fails
+`bun run build` rewrites `index.html` and then restores it. If a build fails
 halfway, run `git checkout index.html` before you commit.
 
 The runner has Chrome and `agent-browser`, so you can drive the app with
-`.agents/skills/verify-openllm-web/SKILL.md`. It has no real GPU: the model can
-load, but never answers. Say so in the PR when a change touches
-`src/ai-module`, and list what a human should
-check by hand on the Vercel preview.
+`.agents/skills/verify-openllm-web/SKILL.md`. It has no GPU, so
+`launch --gpu` fails there and the model never answers. When a change touches
+`src/ai-module`, say so in the PR and list the steps marked `--gpu` that the
+maintainer should run on their Linux computer, which has a GPU.
 
 Never print, post or commit secrets, tokens or the contents of `~/.pi`, and
 never change files under `.github/` or `factory/`.

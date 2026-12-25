@@ -30,7 +30,7 @@ new_worktree() {
   mkdir -p "$(dirname "$exclude")"
   grep -qx '.factory-logs/' "$exclude" 2>/dev/null || echo '.factory-logs/' >> "$exclude"
   cd "$WT"
-  pnpm install --frozen-lockfile >/dev/null
+  bun install --frozen-lockfile >/dev/null
   # Commit as the factory bot unless a git identity is already configured.
   if [ -z "$(git config user.name || true)" ]; then
     export GIT_AUTHOR_NAME="openllm-factory[bot]" GIT_COMMITTER_NAME="openllm-factory[bot]"
@@ -68,7 +68,7 @@ collect_proof() {
   id=$(printf %s "$(cd "$WT" && pwd -P)" | sha1sum | cut -c1-8)
   for dir in "${TMPDIR:-/tmp}/openllm-verify/$id"-*; do
     [ -d "$dir" ] || continue
-    VERIFY_RUN=${dir##*/"$id"-} node "$WT/$helper" cleanup || true
+    VERIFY_RUN=${dir##*/"$id"-} bun "$WT/$helper" cleanup || true
   done
   for dir in "${TMPDIR:-/tmp}/openllm-verify-evidence/$id"-*; do
     [ -d "$dir" ] || continue

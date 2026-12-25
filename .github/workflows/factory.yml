@@ -1,27 +1,13 @@
-# Software factory: turns issues labelled `factory` into reviewed PRs with pi.
-# Definition: factory/factory.yaml. One-time setup: factory/setup-wizard.sh.
-#
-# Issue labels are the queue and the state:
-#   factory              queued (a maintainer added it; only triage+ users can label)
-#   factory:running      a run is working on it
-#   factory:done         the reviewer approved a PR; a human merges it
-#   factory:needs-human  the factory stopped and said why; re-add `factory` to retry
-#
-# PR labels:
-#   factory:ratchet      opened by the daily lint ratchet
-#   factory:maintain     opened by the weekly verification skill audit
-#   factory:automerged   approved and passed factory/ci/automerge.sh; GitHub merges it
-# An open issue labelled `factory:halt` stops all auto-merging.
 name: factory
 
 on:
   issues:
     types: [labeled]
   schedule:
-    - cron: "*/30 * * * *" # sweep: picks up queued issues the event path missed, deletes merged factory branches
-    - cron: "17 6 * * *" # keepalive: refresh the pi login daily even when idle
-    - cron: "41 7 * * *" # lint ratchet: fix one file's ESLint errors a day
-    - cron: "23 9 * * 1" # maintain: audit the verification skill every Monday
+    - cron: "*/30 * * * *"
+    - cron: "17 6 * * *"
+    - cron: "41 7 * * *"
+    - cron: "23 9 * * 1"
   workflow_dispatch:
     inputs:
       issue:
@@ -43,13 +29,12 @@ permissions:
   contents: write
   issues: write
   pull-requests: write
-  actions: write # lets a run start the next one, and start CI on factory pushes
-  statuses: write # the factory/review status that auto-merge requires
+  actions: write
+  statuses: write
 
 env:
   PI_VERSION: 1.10.0
-  PNPM_VERSION: 12.23.0
-  AGENT_BROWSER_VERSION: 0.45.0 # drives Chrome for .agents/skills/verify-openllm-web
+  AGENT_BROWSER_VERSION: 0.45.0
 
 jobs:
   run:
@@ -57,9 +42,6 @@ jobs:
       (github.event_name == 'issues' && github.event.label.name == 'factory') ||
       (github.event_name == 'workflow_dispatch' && !inputs.pr && !inputs.ratchet && !inputs.maintain) ||
       github.event.schedule == '*/30 * * * *'
-    # One job at a time across the repo, because all runs share one pi login.
-    # A newer pending job may replace an older pending one. Nothing is lost:
-    # every job takes the oldest issue from the label queue.
     concurrency:
       group: factory
       cancel-in-progress: false
@@ -92,9 +74,12 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install pnpm and pi
+      - if: steps.pick.outputs.issue != ''
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install pi and agent-browser
         if: steps.pick.outputs.issue != ''
-        run: npm install -g "pnpm@$PNPM_VERSION" "@earendil-works/pi-coding-agent@$PI_VERSION" "agent-browser@$AGENT_BROWSER_VERSION"
+        run: npm install -g "@earendil-works/pi-coding-agent@$PI_VERSION" "agent-browser@$AGENT_BROWSER_VERSION"
 
       - name: Restore the factory's pi login
         if: steps.pick.outputs.issue != ''
@@ -119,7 +104,6 @@ jobs:
           FACTORY_WORKDIR: ${{ runner.temp }}/factory
         run: factory/run-local.sh "${{ steps.pick.outputs.issue }}"
 
-      # Always save the rotated login, even after a failure or timeout.
       - name: Save the refreshed pi login
         if: always() && steps.pick.outputs.issue != ''
         env:
@@ -131,7 +115,6 @@ jobs:
         run: |
           n="${{ steps.pick.outputs.issue }}"
           if [ "${{ steps.factory.outcome }}" = success ]; then
-            # handoff adds factory:needs-human when it stopped; otherwise a PR is ready.
             has=$(gh issue view "$n" -R "$REPO" --json labels --jq '[.labels[].name] | index("factory:needs-human") != null')
             [ "$has" = true ] || gh issue edit "$n" -R "$REPO" --add-label factory:done
           else
@@ -146,7 +129,7 @@ jobs:
         with:
           name: factory-logs-issue-${{ steps.pick.outputs.issue }}-${{ github.run_id }}
           path: ${{ runner.temp }}/factory/issue-${{ steps.pick.outputs.issue }}/.factory-logs/
-          include-hidden-files: true # .factory-logs is a hidden folder
+          include-hidden-files: true
           if-no-files-found: ignore
 
       - name: Start the next queued issue
@@ -155,8 +138,6 @@ jobs:
           left=$(gh issue list -R "$REPO" --state open --label factory --json number --jq length)
           if [ "$left" -gt 0 ]; then gh workflow run factory.yml -R "$REPO" --ref "${{ github.ref_name }}"; fi
 
-  # Lanes that start from a PR rather than an issue: review an existing PR,
-  # the daily lint ratchet, or the weekly verification skill audit. All end in factory/ci/automerge.sh.
   pr-lane:
     if: >-
       github.event.schedule == '41 7 * * *' ||
@@ -177,7 +158,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm install -g "pnpm@$PNPM_VERSION" "@earendil-works/pi-coding-agent@$PI_VERSION" "agent-browser@$AGENT_BROWSER_VERSION"
+      - uses: oven-sh/setup-bun@v2
+      - run: npm install -g "@earendil-works/pi-coding-agent@$PI_VERSION" "agent-browser@$AGENT_BROWSER_VERSION"
       - name: Restore the factory's pi login
         env:
           PI_AUTH_JSON: ${{ secrets.PI_AUTH_JSON }}
@@ -191,7 +173,6 @@ jobs:
         if: inputs.pr
         env:
           PR: ${{ inputs.pr }}
-        # exit 3 (needs a human) and 4 (changes requested) are normal outcomes
         run: |
           rc=0; factory/review-pr.sh "$PR" || rc=$?
           case $rc in 0|3|4) ;; *) exit $rc ;; esac
@@ -216,10 +197,9 @@ jobs:
         with:
           name: factory-logs-${{ inputs.pr && format('pr-{0}', inputs.pr) || (inputs.maintain || github.event.schedule == '23 9 * * 1') && 'maintain' || 'ratchet' }}-${{ github.run_id }}
           path: ${{ runner.temp }}/factory/*/.factory-logs/
-          include-hidden-files: true # .factory-logs is a hidden folder
+          include-hidden-files: true
           if-no-files-found: ignore
 
-  # GitHub leaves the branch behind when the bot's auto-merge completes.
   cleanup:
     if: github.event.schedule == '*/30 * * * *'
     runs-on: ubuntu-latest

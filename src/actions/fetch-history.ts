@@ -1,86 +1,35 @@
-import type { Chat } from '@/lib/db/schema';
-import { getChatsByUserId } from '@/lib/db/queries';
-import { ChatSDKError } from '@/lib/errors';
+import { getChatsByUserId, type ChatPageCursor } from '@/lib/db/queries';
+import type { UserId } from '@/lib/ids';
 
-export interface GetChatHistoryWithPaginationParams {
-  userId: string;
-  limit: number;
-  startingAfter: string | null;
-  endingBefore: string | null;
-}
+type ChatHistoryPageKey = Parameters<typeof getChatsByUserId>[0];
 
-export interface ChatHistory {
-  chats: Chat[];
-  hasMore: boolean;
-}
+export type ChatHistory = Awaited<ReturnType<typeof getChatsByUserId>>;
 
 const PAGE_SIZE = 20;
 
-function getChatHistoryPaginationKey(
-  userId: string,
-  pageIndex: number,
-  previousPageData: ChatHistory | null
-): GetChatHistoryWithPaginationParams | null {
-  const defaultGetChatHistoryParams: GetChatHistoryWithPaginationParams = {
+export function createChatHistoryPaginationKeyGetter(userId: UserId) {
+  const pageKey = (cursor: ChatPageCursor): ChatHistoryPageKey => ({
     userId,
     limit: PAGE_SIZE,
-    startingAfter: null,
-    endingBefore: null,
-  };
-
-  if (previousPageData && previousPageData.hasMore === false) {
-    return null;
-  }
-
-  if (pageIndex === 0) return defaultGetChatHistoryParams;
-
-  if (!previousPageData) return null;
-
-  const firstChatFromPage = previousPageData.chats.at(-1);
-
-  if (!firstChatFromPage) return null;
-
-  return {
-    ...defaultGetChatHistoryParams,
-    endingBefore: firstChatFromPage.id,
-  };
-}
-
-export function createChatHistoryPaginationKeyGetter(userId: string) {
-  return (pageIndex: number, previousPageData: ChatHistory | null) =>
-    getChatHistoryPaginationKey(userId, pageIndex, previousPageData);
-}
-
-async function getChatHistoryWithPagination({
-  userId,
-  limit,
-  startingAfter,
-  endingBefore,
-}: GetChatHistoryWithPaginationParams) {
-  const limitNumber = limit || 10;
-
-  if (startingAfter && endingBefore) {
-    return new ChatSDKError('bad_request:history', 'Invalid search parameters');
-  }
-
-  const chats = await getChatsByUserId({
-    id: userId,
-    limit: limitNumber,
-    startingAfter,
-    endingBefore,
+    cursor,
   });
 
-  return chats;
+  return (
+    pageIndex: number,
+    previousPage: ChatHistory | null
+  ): ChatHistoryPageKey | null => {
+    if (pageIndex === 0) return pageKey({ kind: 'first' });
+    if (!previousPage?.hasMore) return null;
+
+    const oldestChat = previousPage.chats.at(-1);
+    return oldestChat
+      ? pageKey({ kind: 'before', chatId: oldestChat.id })
+      : null;
+  };
 }
 
-export const fetchChatHistory = async (
-  params: GetChatHistoryWithPaginationParams
-): Promise<ChatHistory> => {
-  const result = await getChatHistoryWithPagination(params);
-
-  if (result instanceof Error) {
-    throw new ChatSDKError('bad_request:history', 'Failed to get chat history');
-  }
-
-  return result;
-};
+export function fetchChatHistory(
+  key: ChatHistoryPageKey
+): Promise<ChatHistory> {
+  return getChatsByUserId(key);
+}

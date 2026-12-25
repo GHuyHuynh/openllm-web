@@ -2,11 +2,12 @@ import { motion } from 'motion/react';
 import { Button } from '@/components/ui/button';
 import { memo } from 'react';
 import { replaceChatUrl } from '@/lib/chat-url';
+import type { ChatId } from '@/lib/ids';
 import type { SendChatMessage } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 
 interface SuggestedActionsProps {
-  chatId: string;
+  chatId: ChatId;
   sendMessage: SendChatMessage;
 }
 
@@ -51,10 +52,10 @@ function PureSuggestedActions({ chatId, sendMessage }: SuggestedActionsProps) {
           <Button
             type="button"
             variant="ghost"
-            onClick={async () => {
+            onClick={() => {
               replaceChatUrl(chatId);
 
-              sendMessage({
+              void sendMessage({
                 id: uuidv4(),
                 role: 'user',
                 parts: [

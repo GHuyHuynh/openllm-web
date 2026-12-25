@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useScrollToBottom } from '@/hooks/use-scroll-to-bottom';
-import type { UseChatHelpers } from '@ai-sdk/react';
-import type { ChatMessage } from '@/lib/types';
+import type { ChatSnapshot } from '@/hooks/use-chat-session';
+import type { ChatId } from '@/lib/ids';
 
 export function useMessages({
   chatId,
   status,
 }: {
-  chatId: string;
-  status: UseChatHelpers<ChatMessage>['status'];
+  chatId: ChatId;
+  status: ChatSnapshot['status'];
 }) {
   const {
     containerRef,
@@ -21,18 +21,11 @@ export function useMessages({
 
   const [hasSentMessage, setHasSentMessage] = useState(false);
 
-  useEffect(() => {
-    if (chatId) {
-      scrollToBottom('instant');
-      setHasSentMessage(false);
-    }
-  }, [chatId, scrollToBottom]);
+  if (status === 'submitted' && !hasSentMessage) setHasSentMessage(true);
 
   useEffect(() => {
-    if (status === 'submitted') {
-      setHasSentMessage(true);
-    }
-  }, [status]);
+    scrollToBottom('instant');
+  }, [chatId, scrollToBottom]);
 
   return {
     containerRef,

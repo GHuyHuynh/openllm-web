@@ -22,21 +22,22 @@ https://github.com/user-attachments/assets/8662e4ab-06d3-4fbc-b248-13d98e5dc6a9
 - **Database**: Dexie (IndexedDB wrapper)
 - **AI Integration**: In-browser inference with WebLLM (WebGPU) and the Vercel AI SDK transport interface
 - **Routing**: React Router v7
+- **Tooling**: [Bun](https://bun.com) installs packages, runs Vite, lints, formats, type checks and tests
 
 ## Quick Start
 
 ```bash
 # Install dependencies
-pnpm install
+bun install
 
 # Start development server
-pnpm dev
+bun run dev
 
 # Build for production
-pnpm build
+bun run build
 
 # Preview production build
-pnpm preview
+bun run preview
 ```
 
 ## Configuration
@@ -45,16 +46,16 @@ The model (`Llama-3.2-1B-Instruct`, 4-bit quantized) runs in the user's browser 
 
 ## Deployment
 
-Hosted on [Vercel](https://vercel.com) as a static site, served from the site root. `vercel.json` sets the build (`pnpm build` → `dist/`), rewrites every route to `index.html` so client-side routes like `/chat/:id` work on reload, and caches the hashed files in `/assets` for a year.
+Hosted on [Vercel](https://vercel.com) as a static site, served from the site root. `vercel.json` sets the build (`bun run build` → `dist/`), rewrites every route to `index.html` so client-side routes like `/chat/:id` work on reload, and caches the hashed files in `/assets` for a year.
 
 ```bash
 vercel login
 vercel link
 vercel
-pnpm run deploy
+bun run deploy
 ```
 
-Run `vercel login` and `vercel link` once to connect this folder to the Vercel project. `vercel` deploys a preview build, and `pnpm run deploy` (`vercel --prod`) deploys to production.
+Run `vercel login` and `vercel link` once to connect this folder to the Vercel project. `vercel` deploys a preview build, and `bun run deploy` (`vercel --prod`) deploys to production.
 
 The GitHub repository is connected to the Vercel project, so pushes to `main` deploy to production and pull requests get preview URLs.
 

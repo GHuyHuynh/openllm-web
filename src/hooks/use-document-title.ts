@@ -1,22 +1,20 @@
-import { useEffect, useSyncExternalStore } from 'react';
-import { matchPath, useLocation, useMatch } from 'react-router';
+import { useEffect } from 'react';
+import { matchPath, useLocation } from 'react-router';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useActiveChatId } from '@/hooks/use-active-chat-id';
 import { useUserId } from '@/hooks/use-user-id';
-import { getChatIdFromUrl, subscribeToChatUrl } from '@/lib/chat-url';
+import { isChatId } from '@/lib/ids';
 import { getChatById } from '@/lib/db/queries';
 
 export function useDocumentTitle() {
   const { pathname } = useLocation();
   const userId = useUserId();
-  const routedChatId = useMatch('/chat/:id')?.params.id;
-  const browserChatId = useSyncExternalStore(
-    subscribeToChatUrl,
-    getChatIdFromUrl
-  );
-  // The home chat can update the URL without changing the router location.
-  const chatId = routedChatId ?? (pathname === '/' ? browserChatId : undefined);
+  const chatId = useActiveChatId();
   const chat = useLiveQuery(
-    () => (chatId ? getChatById({ id: chatId }).catch(() => null) : null),
+    () =>
+      chatId && isChatId(chatId)
+        ? getChatById({ id: chatId }).catch(() => null)
+        : null,
     [chatId]
   );
 

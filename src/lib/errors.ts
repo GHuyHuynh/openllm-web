@@ -40,16 +40,22 @@ export class ChatSDKError extends Error {
   public surface: Surface;
   public statusCode: number;
 
-  constructor(errorCode: ErrorCode, cause?: string) {
+  constructor({
+    type,
+    surface,
+    cause,
+  }: {
+    type: ErrorType;
+    surface: Surface;
+    cause?: string;
+  }) {
     super();
 
-    const [type, surface] = errorCode.split(':');
-
-    this.type = type as ErrorType;
+    this.type = type;
     this.cause = cause;
-    this.surface = surface as Surface;
-    this.message = getMessageByErrorCode(errorCode);
-    this.statusCode = getStatusCodeByType(this.type);
+    this.surface = surface;
+    this.message = getErrorMessage({ type, surface });
+    this.statusCode = getStatusCodeByType(type);
   }
 
   public toResponse() {
@@ -75,12 +81,20 @@ export class ChatSDKError extends Error {
   }
 }
 
-export function getMessageByErrorCode(errorCode: ErrorCode): string {
-  if (errorCode.includes('database')) {
+export function getErrorMessage({
+  type,
+  surface,
+}: {
+  type: ErrorType;
+  surface: Surface;
+}): string {
+  if (surface === 'database') {
     return 'An error occurred while executing a database query.';
   }
 
-  switch (errorCode) {
+  const code: ErrorCode = `${type}:${surface}`;
+
+  switch (code) {
     case 'bad_request:api':
       return "The request couldn't be processed. Please check your input and try again.";
 
@@ -122,7 +136,7 @@ export function getMessageByErrorCode(errorCode: ErrorCode): string {
   }
 }
 
-function getStatusCodeByType(type: ErrorType) {
+function getStatusCodeByType(type: ErrorType): number {
   switch (type) {
     case 'bad_request':
       return 400;
@@ -136,7 +150,9 @@ function getStatusCodeByType(type: ErrorType) {
       return 429;
     case 'offline':
       return 503;
-    default:
-      return 500;
+    default: {
+      const _exhaustive: never = type;
+      return _exhaustive;
+    }
   }
 }

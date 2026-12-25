@@ -1,27 +1,28 @@
 import cx from 'classnames';
 import type React from 'react';
-import {
-  useRef,
-  useEffect,
-  useCallback,
-  memo,
-  type Dispatch,
-  type SetStateAction,
-} from 'react';
+import { useRef, useEffect, useCallback, memo } from 'react';
 import { toast } from 'sonner';
-import { useLocalStorage, useWindowSize } from 'usehooks-ts';
+import { useWindowSize } from 'usehooks-ts';
 import { ArrowUpIcon, StopIcon } from '@/components/ui/icons';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { SuggestedActions } from '@/components/core/suggested-actions';
-import type { UseChatHelpers } from '@ai-sdk/react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ArrowDown } from 'lucide-react';
 import { useScrollToBottom } from '@/hooks/use-scroll-to-bottom';
+import type { ChatSnapshot } from '@/hooks/use-chat-session';
+import type { ChatId } from '@/lib/ids';
 import type { ChatMessage, SendChatMessage } from '@/lib/types';
 import { v4 as uuidv4 } from 'uuid';
 import { useLocation } from 'react-router';
 import { replaceChatUrl } from '@/lib/chat-url';
+
+const MIN_HEIGHT = 98;
+
+function adjustHeight(textarea: HTMLTextAreaElement) {
+  textarea.style.height = 'auto';
+  textarea.style.height = `${Math.max(textarea.scrollHeight + 2, MIN_HEIGHT)}px`;
+}
 
 function PureMultimodalInput({
   chatId,
@@ -33,10 +34,10 @@ function PureMultimodalInput({
   sendMessage,
   className,
 }: {
-  chatId: string;
+  chatId: ChatId;
   input: string;
-  setInput: Dispatch<SetStateAction<string>>;
-  status: UseChatHelpers<ChatMessage>['status'];
+  setInput: (value: string) => void;
+  status: ChatSnapshot['status'];
   stop: () => void;
   messages: Array<ChatMessage>;
   sendMessage: SendChatMessage;
@@ -48,51 +49,17 @@ function PureMultimodalInput({
 
   useEffect(() => {
     if (textareaRef.current) {
-      adjustHeight();
+      adjustHeight(textareaRef.current);
     }
-  }, []);
-
-  const adjustHeight = () => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      const newHeight = Math.max(textareaRef.current.scrollHeight + 2, 98);
-      textareaRef.current.style.height = `${newHeight}px`;
-    }
-  };
-
-  const resetHeight = () => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = '98px';
-    }
-  };
-
-  const [localStorageInput, setLocalStorageInput] = useLocalStorage(
-    'input',
-    ''
-  );
-
-  useEffect(() => {
-    if (textareaRef.current) {
-      const domValue = textareaRef.current.value;
-      // Prefer DOM value over localStorage to handle hydration
-      const finalValue = domValue || localStorageInput || '';
-      setInput(finalValue);
-      adjustHeight();
-    }
-    // Only run once after hydration
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
     const value = event.target.value;
     setInput(value);
-    // Persist edits, not the initial empty value before the draft is restored.
-    setLocalStorageInput(value);
-    adjustHeight();
+    adjustHeight(event.target);
   };
 
-  const submitForm = useCallback(async () => {
+  const submitForm = useCallback(() => {
     const userMessage: ChatMessage = {
       id: uuidv4(),
       role: 'user',
@@ -104,22 +71,21 @@ function PureMultimodalInput({
       ],
     };
 
-    sendMessage(userMessage);
+    void sendMessage(userMessage);
     setInput('');
-    setLocalStorageInput('');
-    resetHeight();
+    if (textareaRef.current) {
+      textareaRef.current.style.height = `${MIN_HEIGHT}px`;
+    }
 
     if (width && width > 768) {
       textareaRef.current?.focus();
     }
-  }, [sendMessage, setInput, setLocalStorageInput, width, input]);
+  }, [sendMessage, setInput, width, input]);
 
   const { isAtBottom, scrollToBottom } = useScrollToBottom();
 
-  // Update URL after message is sent from homepage
   useEffect(() => {
     if (location.pathname === '/' && messages.length > 0) {
-      // Update URL to reflect the chat ID without navigating
       replaceChatUrl(chatId);
     }
   }, [messages.length, location.pathname, chatId]);
@@ -177,7 +143,7 @@ function PureMultimodalInput({
         )}
         rows={2}
         autoFocus
-        autoComplete="new-password" // Special browser behavior to prevent autocomplete
+        autoComplete="off"
         name="chat-input"
         onKeyDown={event => {
           if (

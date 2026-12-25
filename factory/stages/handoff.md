@@ -1,7 +1,8 @@
 Report the result on the GitHub issue in one comment that starts with `factory:`.
 
 - PR approved and auto-merge enabled: link the PR and say GitHub merges it
-  once the required checks pass. List anything to check on the Vercel preview.
+  once the required checks pass. List anything to check by hand; model
+  answers need `launch --gpu` on the maintainer's Linux computer.
 - PR approved but the auto-merge policy refused it: link the PR, give the
   policy's reason (it is in the run summary), and say a human must merge it.
 - Stopped after 3 implement attempts: link the PR, summarise the unresolved

@@ -12,9 +12,10 @@ dist
 dist-ssr
 *.local
 
-# pnpm lock only
+# bun.lock only
 package-lock.json
 yarn.lock
+pnpm-lock.yaml
 bun.lockb
 
 # Editor directories and files

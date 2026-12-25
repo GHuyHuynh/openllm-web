@@ -1,6 +1,6 @@
 import { isToday, isYesterday, subMonths, subWeeks } from 'date-fns';
-import { useParams, useNavigate, useLocation } from 'react-router';
-import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { motion } from 'motion/react';
 import {
@@ -18,8 +18,10 @@ import {
   SidebarGroupContent,
   SidebarMenu,
 } from '@/components/ui/sidebar';
+import { useActiveChatId } from '@/hooks/use-active-chat-id';
 import { useSidebar } from '@/hooks/use-sidebar';
 import type { Chat } from '@/lib/db/schema';
+import type { ChatId, UserId } from '@/lib/ids';
 import { ChatItem } from '@/components/core/sidebar-history-item';
 import useSWRInfinite from 'swr/infinite';
 import { LoaderIcon } from '@/components/ui/icons';
@@ -30,94 +32,37 @@ import {
   type ChatHistory,
 } from '@/actions/fetch-history';
 
-type GroupedChats = {
-  today: Chat[];
-  yesterday: Chat[];
-  lastWeek: Chat[];
-  lastMonth: Chat[];
-  older: Chat[];
-};
+type ChatGroup = { label: string; chats: Chat[] };
 
-const groupChatsByDate = (chats: Chat[]): GroupedChats => {
+function groupChatsByDate(chats: Chat[]): ChatGroup[] {
   const now = new Date();
   const oneWeekAgo = subWeeks(now, 1);
   const oneMonthAgo = subMonths(now, 1);
 
-  return chats.reduce(
-    (groups, chat) => {
-      const chatDate = new Date(chat.createdAt);
+  const today: ChatGroup = { label: 'Today', chats: [] };
+  const yesterday: ChatGroup = { label: 'Yesterday', chats: [] };
+  const lastWeek: ChatGroup = { label: 'Last 7 days', chats: [] };
+  const lastMonth: ChatGroup = { label: 'Last 30 days', chats: [] };
+  const older: ChatGroup = { label: 'Older than last month', chats: [] };
 
-      if (isToday(chatDate)) {
-        groups.today.push(chat);
-      } else if (isYesterday(chatDate)) {
-        groups.yesterday.push(chat);
-      } else if (chatDate > oneWeekAgo) {
-        groups.lastWeek.push(chat);
-      } else if (chatDate > oneMonthAgo) {
-        groups.lastMonth.push(chat);
-      } else {
-        groups.older.push(chat);
-      }
+  const findGroup = ({ createdAt }: Chat) => {
+    if (isToday(createdAt)) return today;
+    if (isYesterday(createdAt)) return yesterday;
+    if (createdAt > oneWeekAgo) return lastWeek;
+    if (createdAt > oneMonthAgo) return lastMonth;
+    return older;
+  };
 
-      return groups;
-    },
-    {
-      today: [],
-      yesterday: [],
-      lastWeek: [],
-      lastMonth: [],
-      older: [],
-    } as GroupedChats
+  for (const chat of chats) findGroup(chat).chats.push(chat);
+
+  return [today, yesterday, lastWeek, lastMonth, older].filter(
+    group => group.chats.length > 0
   );
-};
+}
 
-export function SidebarHistory({ userId }: { userId: string }) {
+export function SidebarHistory({ userId }: { userId: UserId }) {
   const { setOpenMobile } = useSidebar();
-  const { id } = useParams();
-  const location = useLocation();
-  const [currentActiveId, setCurrentActiveId] = useState<string | null>(null);
-
-  // Handle all URL changes
-  useEffect(() => {
-    const updateActiveId = () => {
-      const currentPath = window.location.pathname;
-      const isOnChatRoute = currentPath.includes('/chat/');
-
-      if (isOnChatRoute) {
-        const urlParts = currentPath.split('/chat/');
-        const chatIdFromWindow = urlParts[1]?.split('?')[0];
-        const activeId = id || chatIdFromWindow;
-        setCurrentActiveId(activeId || null);
-      } else {
-        setCurrentActiveId(null);
-      }
-    };
-
-    updateActiveId();
-
-    // Override history methods to detect URL changes
-    const originalPushState = window.history.pushState;
-    const originalReplaceState = window.history.replaceState;
-
-    window.history.pushState = function (...args) {
-      originalPushState.apply(window.history, args);
-      updateActiveId();
-    };
-
-    window.history.replaceState = function (...args) {
-      originalReplaceState.apply(window.history, args);
-      updateActiveId();
-    };
-
-    // Handle browser back/forward
-    window.addEventListener('popstate', updateActiveId);
-
-    return () => {
-      window.history.pushState = originalPushState;
-      window.history.replaceState = originalReplaceState;
-      window.removeEventListener('popstate', updateActiveId);
-    };
-  }, [id, location.pathname]);
+  const activeChatId = useActiveChatId();
 
   const {
     data: paginatedChatHistories,
@@ -126,7 +71,7 @@ export function SidebarHistory({ userId }: { userId: string }) {
     isLoading,
     mutate,
   } = useSWRInfinite<ChatHistory>(
-    userId ? createChatHistoryPaginationKeyGetter(userId) : () => null,
+    createChatHistoryPaginationKeyGetter(userId),
     fetchChatHistory,
     {
       fallbackData: [],
@@ -134,8 +79,7 @@ export function SidebarHistory({ userId }: { userId: string }) {
   );
 
   const navigate = useNavigate();
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [deleteId, setDeleteId] = useState<ChatId | null>(null);
 
   const hasReachedEnd = paginatedChatHistories
     ? paginatedChatHistories.some(page => page.hasMore === false)
@@ -148,20 +92,18 @@ export function SidebarHistory({ userId }: { userId: string }) {
   const handleDelete = async () => {
     if (!deleteId) return;
 
-    const shouldNavigate = deleteId === currentActiveId;
+    const shouldNavigate = deleteId === activeChatId;
     const deletePromise = deleteChatAction({ id: deleteId });
 
     toast.promise(deletePromise, {
       loading: 'Deleting chat...',
       success: () => {
-        mutate(chatHistories => {
-          if (chatHistories) {
-            return chatHistories.map(chatHistory => ({
-              ...chatHistory,
-              chats: chatHistory.chats.filter(chat => chat.id !== deleteId),
-            }));
-          }
-        });
+        mutate(chatHistories =>
+          chatHistories?.map(chatHistory => ({
+            ...chatHistory,
+            chats: chatHistory.chats.filter(chat => chat.id !== deleteId),
+          }))
+        );
 
         if (shouldNavigate) {
           navigate('/');
@@ -172,22 +114,19 @@ export function SidebarHistory({ userId }: { userId: string }) {
       error: 'Failed to delete chat',
     });
 
-    setShowDeleteDialog(false);
+    setDeleteId(null);
   };
 
-  const handleEditTitle = async (chatId: string, title: string) => {
-    editChatTitleAction({ id: chatId, title });
-    mutate(chatHistories => {
-      if (chatHistories) {
-        return chatHistories.map(chatHistory => ({
-          ...chatHistory,
-          chats: chatHistory.chats.map(chat =>
-            chat.id === chatId ? { ...chat, title } : chat
-          ),
-        }));
-      }
-      return chatHistories;
-    });
+  const handleEditTitle = ({ id, title }: Pick<Chat, 'id' | 'title'>) => {
+    void editChatTitleAction({ id, title });
+    mutate(chatHistories =>
+      chatHistories?.map(chatHistory => ({
+        ...chatHistory,
+        chats: chatHistory.chats.map(chat =>
+          chat.id === id ? { ...chat, title } : chat
+        ),
+      }))
+    );
   };
 
   if (isLoading) {
@@ -205,11 +144,7 @@ export function SidebarHistory({ userId }: { userId: string }) {
               >
                 <div
                   className="h-4 rounded-md flex-1 max-w-[--skeleton-width] bg-sidebar-accent-foreground/10"
-                  style={
-                    {
-                      '--skeleton-width': `${item}%`,
-                    } as React.CSSProperties
-                  }
+                  style={{ '--skeleton-width': `${item}%` }}
                 />
               </div>
             ))}
@@ -236,133 +171,31 @@ export function SidebarHistory({ userId }: { userId: string }) {
       <SidebarGroup>
         <SidebarGroupContent>
           <SidebarMenu>
-            {paginatedChatHistories &&
-              (() => {
-                const chatsFromHistory = paginatedChatHistories.flatMap(
-                  paginatedChatHistory => paginatedChatHistory.chats
-                );
-
-                const groupedChats = groupChatsByDate(chatsFromHistory);
-
-                return (
-                  <div className="flex flex-col gap-6">
-                    {groupedChats.today.length > 0 && (
-                      <div>
-                        <div className="px-2 py-1 text-xs text-sidebar-foreground/50">
-                          Today
-                        </div>
-                        <div className="space-y-1">
-                          {groupedChats.today.map(chat => (
-                            <ChatItem
-                              key={chat.id}
-                              chat={chat}
-                              isActive={chat.id === currentActiveId}
-                              onDelete={chatId => {
-                                setDeleteId(chatId);
-                                setShowDeleteDialog(true);
-                              }}
-                              onEditTitle={handleEditTitle}
-                              setOpenMobile={setOpenMobile}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {groupedChats.yesterday.length > 0 && (
-                      <div>
-                        <div className="px-2 py-1 text-xs text-sidebar-foreground/50">
-                          Yesterday
-                        </div>
-                        <div className="space-y-1">
-                          {groupedChats.yesterday.map(chat => (
-                            <ChatItem
-                              key={chat.id}
-                              chat={chat}
-                              isActive={chat.id === currentActiveId}
-                              onDelete={chatId => {
-                                setDeleteId(chatId);
-                                setShowDeleteDialog(true);
-                              }}
-                              onEditTitle={handleEditTitle}
-                              setOpenMobile={setOpenMobile}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {groupedChats.lastWeek.length > 0 && (
-                      <div>
-                        <div className="px-2 py-1 text-xs text-sidebar-foreground/50">
-                          Last 7 days
-                        </div>
-                        <div className="space-y-1">
-                          {groupedChats.lastWeek.map(chat => (
-                            <ChatItem
-                              key={chat.id}
-                              chat={chat}
-                              isActive={chat.id === currentActiveId}
-                              onDelete={chatId => {
-                                setDeleteId(chatId);
-                                setShowDeleteDialog(true);
-                              }}
-                              onEditTitle={handleEditTitle}
-                              setOpenMobile={setOpenMobile}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {groupedChats.lastMonth.length > 0 && (
-                      <div>
-                        <div className="px-2 py-1 text-xs text-sidebar-foreground/50">
-                          Last 30 days
-                        </div>
-                        <div className="space-y-1">
-                          {groupedChats.lastMonth.map(chat => (
-                            <ChatItem
-                              key={chat.id}
-                              chat={chat}
-                              isActive={chat.id === currentActiveId}
-                              onDelete={chatId => {
-                                setDeleteId(chatId);
-                                setShowDeleteDialog(true);
-                              }}
-                              onEditTitle={handleEditTitle}
-                              setOpenMobile={setOpenMobile}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {groupedChats.older.length > 0 && (
-                      <div>
-                        <div className="px-2 py-1 text-xs text-sidebar-foreground/50">
-                          Older than last month
-                        </div>
-                        <div className="space-y-1">
-                          {groupedChats.older.map(chat => (
-                            <ChatItem
-                              key={chat.id}
-                              chat={chat}
-                              isActive={chat.id === currentActiveId}
-                              onEditTitle={handleEditTitle}
-                              onDelete={chatId => {
-                                setDeleteId(chatId);
-                                setShowDeleteDialog(true);
-                              }}
-                              setOpenMobile={setOpenMobile}
-                            />
-                          ))}
-                        </div>
-                      </div>
-                    )}
+            {paginatedChatHistories && (
+              <div className="flex flex-col gap-6">
+                {groupChatsByDate(
+                  paginatedChatHistories.flatMap(page => page.chats)
+                ).map(({ label, chats }) => (
+                  <div key={label}>
+                    <div className="px-2 py-1 text-xs text-sidebar-foreground/50">
+                      {label}
+                    </div>
+                    <div className="space-y-1">
+                      {chats.map(chat => (
+                        <ChatItem
+                          key={chat.id}
+                          chat={chat}
+                          isActive={chat.id === activeChatId}
+                          onDelete={setDeleteId}
+                          onEditTitle={handleEditTitle}
+                          setOpenMobile={setOpenMobile}
+                        />
+                      ))}
+                    </div>
                   </div>
-                );
-              })()}
+                ))}
+              </div>
+            )}
           </SidebarMenu>
 
           <motion.div
@@ -388,7 +221,12 @@ export function SidebarHistory({ userId }: { userId: string }) {
         </SidebarGroupContent>
       </SidebarGroup>
 
-      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+      <AlertDialog
+        open={deleteId !== null}
+        onOpenChange={open => {
+          if (!open) setDeleteId(null);
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
