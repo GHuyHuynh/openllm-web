@@ -7,11 +7,13 @@ export type Theme = z.infer<typeof themeSchema>;
 
 type ThemeProviderState = {
   theme: Theme;
+  resolvedTheme: Exclude<Theme, 'system'>;
   setTheme: (theme: Theme) => void;
 };
 
 const initialState: ThemeProviderState = {
   theme: 'system',
+  resolvedTheme: 'light',
   setTheme: () => null,
 };
 

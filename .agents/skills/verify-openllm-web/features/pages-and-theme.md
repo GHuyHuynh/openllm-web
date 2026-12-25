@@ -25,10 +25,11 @@ Preconditions: `$V launch`, on `/`.
 - **Direct links.** Run `$V ab open http://127.0.0.1:5391/about`, then `/contact`. Same result as the menu.
 - **Unknown page.** Open `/nope`. Wait with `$V ab wait --text 'Page Not Found'`. `$V ab find role button click --name "Go Home"` leads to `/`.
 - **Malformed chat link.** Open `/chat/not-a-uuid`. Wait with `$V ab wait --text 'Chat Not Found'`. `$V ab find role button click --name "Start New Chat"` leads to `/`.
-- **Theme.** On `/`, run `$V ab find role button click --name "Toggle theme"` and `$V ab find role menuitem click --name Dark`. `$V ab eval 'document.documentElement.className'` prints `dark`, and the screenshot is dark. Reload; it stays dark. Run `$V ab wait 'body:not(:has([role=menu]))'`, then repeat with `Light`.
-- **System theme.** Choose `System`, run `$V ab set media dark`, and reload. The class is `dark`. Repeat with `light`.
+- **System theme.** On `/`, run `$V ab set media light`, then `$V ab find role button click --name "Toggle theme"` and `$V ab find role menuitem click --name System`. Send a user message containing a fenced JavaScript block, for example ````$V ab fill '[data-testid=multimodal-input]' $'```js\nconst themeProbe = true;\n```'```` and `$V ab click '[data-testid=send-button]'`. Wait for `Service Error` (expected without WebGPU). Check that the page is light and note the color of `const` in the code block. Run `$V ab set media dark`, then `$V ab set media light`, **without reloading**. At each step, check that both the page and the syntax highlighting switch together. Check the page class with `$V ab eval 'document.documentElement.className'` and the token color with `$V ab eval 'getComputedStyle(document.querySelector("[data-testid=message-user] code .token")).color'`.
+- **Explicit themes.** In the same chat, choose `Dark`. Confirm the page and the block use the dark theme even though the emulated preference is light. Switch the preference to dark and back to light; neither the page nor the block should change. Reload with light still emulated; the page and block stay dark. Run `$V ab wait 'body:not(:has([role=menu]))'`, set the emulated preference to dark, and repeat with explicit `Light` (change the preference to light and back to dark, then reload). The page and block stay light.
+- **Return to System.** With explicit `Light` selected and dark still emulated, choose `System` again. The page and block immediately switch to dark without reloading. Reload and confirm they stay dark, then emulate light again and confirm both switch back without a reload.
 - **Mobile.** Run `$V ab set viewport 390 844`, open `/`, and run `$V ab click '[data-testid=sidebar-toggle-button]'`. The sidebar covers the chat as a dialog. Take the proof, then restore with `$V ab set viewport 1280 800`.
-- **Proof.** Run `$V proof pages-and-theme/about`, `pages-and-theme/dark` and `pages-and-theme/mobile`.
+- **Proof.** Run `$V proof pages-and-theme/about`, `pages-and-theme/dark` and `pages-and-theme/mobile`. Also capture System before and after each live change, the explicit themes before and after reload, and the return to System in `pages-and-theme/`.
 
 ## Gotchas
 
@@ -37,4 +38,3 @@ Preconditions: `$V launch`, on `/`.
 - The title changes just after the URL. Reading it at once returns the previous page's title.
 - `/chat/<valid uuid>` with no saved chat opens an empty chat on purpose. Only malformed ids show `Chat Not Found`.
 - The theme button is hidden on narrow screens.
-- `System` follows a change of system theme only after a reload.
