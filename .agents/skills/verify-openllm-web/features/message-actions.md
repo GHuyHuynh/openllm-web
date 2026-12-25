@@ -34,4 +34,4 @@ For the remaining steps, use plain `$V launch`. Send `First question` and `Secon
 - A click or tap can succeed even when the pencil is invisible. Check opacity and capture proof before activating it.
 - The copy button has no accessible name or test id. It is the only button inside a reply.
 - The toast proves that the app reported success. It does not prove the clipboard contents.
-- Editing while a reply is still streaming is refused with `Wait for the current response to finish first.` To reach it, use `$V launch --webgpu`, send `Hi`, and edit it while `Hmm...` shows. Keep the message short: the loading notice covers the pencil of a longer one.
+- Editing while a reply is still streaming is refused with `Wait for the current response to finish first.` To reach it, use `$V launch --webgpu` or `--gpu`, send `Hi`, and edit it while `Hmm...` shows. Keep the message short: the loading notice covers the pencil of a longer one.

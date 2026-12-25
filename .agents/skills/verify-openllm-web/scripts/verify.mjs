@@ -24,6 +24,7 @@ const INFO = path.join(STATE, 'instance.json');
 const LOG = path.join(STATE, 'vite.log');
 const PROFILE = path.join(STATE, 'profile');
 const READY = '[data-testid=multimodal-input]';
+const NVIDIA_VULKAN = '/usr/share/vulkan/icd.d/nvidia_icd.json';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -57,9 +58,66 @@ function isOurServer(info) {
   );
 }
 
+/** True only while the recorded pid is still the virtual screen we started. */
+function isOurScreen(screen) {
+  if (!screen || !alive(screen.pid)) return false;
+  const ps = spawnSync('ps', ['-o', 'args=', '-p', String(screen.pid)], {
+    encoding: 'utf8',
+  });
+  return ps.stdout.startsWith('Xvfb ') && ps.stdout.includes(STATE);
+}
+
+async function stop(pid) {
+  process.kill(pid, 'SIGTERM');
+  for (let i = 0; i < 50 && alive(pid); i++) await sleep(100);
+  return !alive(pid);
+}
+
+/** Why --gpu cannot run on this machine, or null if it can. */
+function gpuProblem() {
+  if (!fs.existsSync('/dev/nvidia0') || !fs.existsSync(NVIDIA_VULKAN))
+    return 'no NVIDIA GPU with a Vulkan driver here (GitHub runners have none)';
+  if (spawnSync('Xvfb', ['-help']).error) return 'Xvfb is not installed';
+  return null;
+}
+
+/**
+ * Headless Chrome only offers a software GPU, so --gpu runs a normal Chrome on
+ * a private virtual screen. Xvfb picks a free display number and reports it.
+ */
+async function startScreen() {
+  const child = spawn(
+    'Xvfb',
+    // -fbdir also marks the process as ours; see isOurScreen.
+    // prettier-ignore
+    ['-displayfd', '3', '-screen', '0', '1280x900x24', '-nolisten', 'tcp', '-fbdir', STATE],
+    { detached: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }
+  );
+  child.unref();
+  const pipe = child.stdio[3];
+  const number = await Promise.race([
+    new Promise(ok => pipe.once('data', d => ok(String(d).trim()))),
+    sleep(10_000),
+  ]);
+  pipe.destroy();
+  if (!number) {
+    child.kill();
+    throw new Error('Xvfb did not start in 10 s');
+  }
+  return { pid: child.pid, display: `:${number}` };
+}
+
 function browser(args, options = {}) {
+  const screen = readInfo()?.screen;
   return spawnSync('agent-browser', ['--session', SESSION, ...args], {
     encoding: 'utf8',
+    env: screen
+      ? {
+          ...process.env,
+          DISPLAY: screen.display,
+          VK_ICD_FILENAMES: NVIDIA_VULKAN,
+        }
+      : process.env,
     ...options,
   });
 }
@@ -70,9 +128,21 @@ function pageJson(expression) {
   try {
     return JSON.parse(JSON.parse(r.stdout).data.result);
   } catch {
-    fail(`page eval: ${(r.stdout + r.stderr).trim()}`);
+    throw new Error(`page eval: ${(r.stdout + r.stderr).trim()}`);
   }
 }
+
+/** Which GPU the page gets: 'none', 'software' or 'hardware'. */
+const ADAPTER = `(async () => {
+  const adapter = await navigator.gpu?.requestAdapter();
+  if (!adapter) return JSON.stringify({ kind: 'none', name: '' });
+  const { vendor, architecture, isFallbackAdapter } = adapter.info;
+  const software = isFallbackAdapter || architecture === 'swiftshader';
+  return JSON.stringify({
+    kind: software ? 'software' : 'hardware',
+    name: vendor + ' ' + architecture,
+  });
+})()`;
 
 const DB_DUMP = `(async () => {
   // Opening a missing database would create it, so look first.
@@ -141,9 +211,14 @@ async function warm(base) {
 }
 
 async function launch(flags) {
-  const unknown = flags.filter(f => f !== '--webgpu' && f !== '--touch');
+  const known = ['--gpu', '--webgpu', '--touch'];
+  const unknown = flags.filter(f => !known.includes(f));
   if (unknown.length) fail(`unknown launch flag: ${unknown.join(' ')}`);
-  const webgpu = flags.includes('--webgpu');
+  if (flags.includes('--gpu') && flags.includes('--webgpu'))
+    fail('choose --gpu (hardware) or --webgpu (software), not both');
+  let gpu = 'none';
+  if (flags.includes('--webgpu')) gpu = 'software';
+  if (flags.includes('--gpu')) gpu = 'hardware';
   const touch = flags.includes('--touch');
   if (readInfo())
     fail('an instance is already recorded; run doctor or cleanup');
@@ -152,6 +227,8 @@ async function launch(flags) {
     fail('dependencies missing; run pnpm install --frozen-lockfile');
   if (spawnSync('agent-browser', ['--version']).error)
     fail('agent-browser is not installed');
+  const problem = gpu === 'hardware' ? gpuProblem() : null;
+  if (problem) fail(`--gpu: ${problem}`);
 
   fs.mkdirSync(STATE, { recursive: true });
   fs.mkdirSync(EVIDENCE, { recursive: true });
@@ -164,7 +241,7 @@ async function launch(flags) {
   );
   child.unref();
   const base = `http://127.0.0.1:${PORT}`;
-  const info = { pid: child.pid, port: PORT, base, webgpu, root: ROOT };
+  const info = { pid: child.pid, port: PORT, base, gpu, root: ROOT };
   fs.writeFileSync(INFO, JSON.stringify(info, null, 2));
 
   try {
@@ -177,18 +254,33 @@ async function launch(flags) {
       await sleep(100);
     }
     await warm(base);
+    if (gpu === 'hardware') {
+      info.screen = await startScreen();
+      fs.writeFileSync(INFO, JSON.stringify(info, null, 2));
+    }
+    // Headless Chrome reports no mouse, which switches off every hover style,
+    // and a normal window always reports one. So always say which we want:
+    // a mouse (hover, fine pointer) or a phone (no hover, coarse pointer).
+    const chromeArgs = [
+      touch
+        ? '--blink-settings=primaryHoverType=1,availableHoverTypes=1,primaryPointerType=2,availablePointerTypes=2'
+        : '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
+    ];
+    if (gpu === 'hardware')
+      chromeArgs.push(
+        '--ozone-platform=x11',
+        '--enable-unsafe-webgpu',
+        '--enable-features=Vulkan',
+        '--use-angle=vulkan',
+        '--ignore-gpu-blocklist'
+      );
     const opened = browser([
       '--profile',
       PROFILE,
-      // Headless Chrome reports no mouse, which switches off every hover style.
-      // --touch keeps it that way, like a phone.
-      ...(touch
-        ? []
-        : [
-            '--args',
-            '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
-          ]),
-      ...(webgpu ? ['--webgpu'] : []),
+      '--args',
+      chromeArgs.join('\n'),
+      ...(gpu === 'software' ? ['--webgpu'] : []),
+      ...(gpu === 'hardware' ? ['--headed'] : []),
       'open',
       `${base}/`,
     ]);
@@ -197,12 +289,17 @@ async function launch(flags) {
     const ready = browser(['wait', READY, '--timeout', '15000']);
     if (ready.status !== 0)
       throw new Error('the page opened but the chat input never appeared');
+    if (gpu === 'hardware') {
+      const adapter = pageJson(ADAPTER);
+      if (adapter.kind !== 'hardware')
+        throw new Error(`Chrome did not get the GPU: ${adapter.kind} adapter`);
+    }
   } catch (error) {
     console.error(`FAIL launch: ${error.message}`);
     await cleanup([]);
     process.exit(1);
   }
-  console.log(`READY ${base}/ webgpu=${webgpu} touch=${touch}`);
+  console.log(`READY ${base}/ gpu=${gpu} touch=${touch}`);
   console.log(`session  ${SESSION}\nevidence ${EVIDENCE}`);
 }
 
@@ -235,7 +332,6 @@ async function doctor() {
     const page = pageJson(`(async () => JSON.stringify({
       url: location.href,
       rendered: document.getElementById('root')?.childElementCount > 0,
-      adapter: Boolean(await navigator.gpu?.requestAdapter()),
     }))()`);
     check(
       'page is on this server',
@@ -243,10 +339,11 @@ async function doctor() {
       page.url
     );
     check('React rendered', page.rendered);
+    const adapter = pageJson(ADAPTER);
     check(
-      'WebGPU matches launch mode',
-      page.adapter === info.webgpu,
-      `adapter=${page.adapter}`
+      'GPU matches launch mode',
+      adapter.kind === info.gpu,
+      `${adapter.kind} ${adapter.name}`.trim()
     );
   }
   process.exit(checks.every(Boolean) ? 0 : 1);
@@ -278,12 +375,10 @@ async function cleanup(flags) {
   const info = readInfo();
   if (!info) return console.log('nothing to clean up');
   browser(['close']);
-  if (isOurServer(info)) {
-    process.kill(info.pid, 'SIGTERM');
-    for (let i = 0; i < 50 && alive(info.pid); i++) await sleep(100);
-    if (alive(info.pid))
-      fail(`server ${info.pid} ignored SIGTERM; state kept in ${STATE}`);
-  }
+  if (isOurServer(info) && !(await stop(info.pid)))
+    fail(`server ${info.pid} ignored SIGTERM; state kept in ${STATE}`);
+  if (isOurScreen(info.screen) && !(await stop(info.screen.pid)))
+    fail(`Xvfb ${info.screen.pid} ignored SIGTERM; state kept in ${STATE}`);
   fs.rmSync(STATE, {
     recursive: true,
     force: true,
@@ -293,19 +388,21 @@ async function cleanup(flags) {
   console.log(`cleaned up; evidence kept in ${EVIDENCE}`);
 }
 
-const [command, ...args] = process.argv.slice(2);
-if (command === 'launch') await launch(args);
-else if (command === 'doctor') await doctor();
-else if (command === 'ab') {
-  if (!readInfo()) fail('no instance; run launch');
-  process.exit(browser(args, { stdio: 'inherit' }).status ?? 1);
-} else if (command === 'db')
-  console.log(JSON.stringify(pageJson(DB_DUMP), null, 2));
-else if (command === 'proof') proof(args);
-else if (command === 'cleanup') await cleanup(args);
-else {
+async function main([command, ...args]) {
+  if (command === 'launch') return launch(args);
+  if (command === 'doctor') return doctor();
+  if (command === 'proof') return proof(args);
+  if (command === 'cleanup') return cleanup(args);
+  if (command === 'db')
+    return console.log(JSON.stringify(pageJson(DB_DUMP), null, 2));
+  if (command === 'ab') {
+    if (!readInfo()) fail('no instance; run launch');
+    process.exit(browser(args, { stdio: 'inherit' }).status ?? 1);
+  }
   console.error(
-    'usage: verify.mjs launch [--webgpu] [--touch] | doctor | ab <agent-browser args> | db | proof <feature>/<step> | cleanup'
+    'usage: verify.mjs launch [--gpu | --webgpu] [--touch] | doctor | ab <agent-browser args> | db | proof <feature>/<step> | cleanup'
   );
   process.exit(2);
 }
+
+await main(process.argv.slice(2)).catch(error => fail(error.message));

@@ -16,8 +16,8 @@ Send the issue to `handoff`, not `implement`, if any of these hold:
 - It needs a product or design decision that the issue doesn't make.
 - It would take more than one focused PR.
 - It needs a real GPU to verify, and there is nothing to check without one.
-  The verification skill can load the model on a software GPU, but never gets
-  an answer from it.
+  This runner has none. Say in the comment that the maintainer can check it on
+  their Linux computer with the verification skill's `launch --gpu`.
 
 Post a comment on the issue: `factory: in progress`, followed by your
 classification and acceptance criteria.

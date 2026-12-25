@@ -49,7 +49,7 @@ A passing build doesn't show that a feature works, so user-visible changes are a
 - **Implement** reproduces a bug first, proves the fix, and updates the feature map in the same PR.
 - **Review** drives the same steps again on its own, and rejects map edits that weaken a step.
 
-`lib.sh` stops any app instance a stage leaves behind and moves its screenshots and database dumps to `proof/` in the stage logs, which the Actions run uploads. Runners have no real GPU, so nothing here proves a model answer. Check those by hand.
+`lib.sh` stops any app instance a stage leaves behind and moves its screenshots and database dumps to `proof/` in the stage logs, which the Actions run uploads. GitHub runners have no GPU, so nothing here proves a model answer. Check those on the maintainer's Linux computer, which has one, with the skill's `launch --gpu`.
 
 The **weekly audit** (`maintain.sh`) follows [`maintain-verification-skill`](../.agents/skills/maintain-verification-skill/SKILL.md) to keep that map true. Code checks that only the verification skill changed and that its helper still launches the app, then opens at most one `factory:maintain` PR. Corrections to the map can auto-merge; changes to `SKILL.md` or the helper wait for a human. App bugs it finds become `bug` issues; add the `factory` label to have one fixed.
 

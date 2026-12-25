@@ -20,7 +20,8 @@ Implement the triaged issue.
    Use the PR template from `CONTRIBUTING.md`, include `Closes #<issue>`, and
    paste the tail of the build, lint and test output. Say which app steps you drove, in which launch mode, and
    what you saw. List anything a human must
-   check by hand on the Vercel preview, such as real model answers.
+   check by hand. For real model answers, name the steps to run with
+   `launch --gpu` on the maintainer's Linux computer; this runner has no GPU.
 
 Return the branch, the PR URL, the lint, build and test results, and the app steps
 you drove with their results.

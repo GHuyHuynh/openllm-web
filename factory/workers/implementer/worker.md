@@ -36,10 +36,10 @@ touch `vercel.json` unless the issue asks you to.
 halfway, run `git checkout index.html` before you commit.
 
 The runner has Chrome and `agent-browser`, so you can drive the app with
-`.agents/skills/verify-openllm-web/SKILL.md`. It has no real GPU: the model can
-load, but never answers. Say so in the PR when a change touches
-`src/ai-module`, and list what a human should
-check by hand on the Vercel preview.
+`.agents/skills/verify-openllm-web/SKILL.md`. It has no GPU, so
+`launch --gpu` fails there and the model never answers. When a change touches
+`src/ai-module`, say so in the PR and list the steps marked `--gpu` that the
+maintainer should run on their Linux computer, which has a GPU.
 
 Never print, post or commit secrets, tokens or the contents of `~/.pi`, and
 never change files under `.github/` or `factory/`.
