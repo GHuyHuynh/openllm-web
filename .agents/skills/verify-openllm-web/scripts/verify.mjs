@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Launch, check, drive and tear down one isolated openllm-web instance.
 // Usage is documented in ../SKILL.md. Run with no arguments for a summary.
 import { spawn, spawnSync } from 'node:child_process';
@@ -224,7 +224,7 @@ async function launch(flags) {
     fail('an instance is already recorded; run doctor or cleanup');
   const vite = path.join(ROOT, 'node_modules/vite/bin/vite.js');
   if (!fs.existsSync(vite))
-    fail('dependencies missing; run pnpm install --frozen-lockfile');
+    fail('dependencies missing; run bun install --frozen-lockfile');
   if (spawnSync('agent-browser', ['--version']).error)
     fail('agent-browser is not installed');
   const problem = gpu === 'hardware' ? gpuProblem() : null;

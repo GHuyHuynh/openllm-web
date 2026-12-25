@@ -6,8 +6,7 @@ Thank you for your interest in contributing to OpenLLM Web App! This guide will 
 
 ### Prerequisites
 
-- Node.js (v22 or higher)
-- pnpm package manager
+- [Bun](https://bun.com) 1.5.0 or higher (package manager, runtime, linter, formatter, type checker and test runner)
 - Git
 
 ### Development Setup
@@ -22,13 +21,13 @@ Thank you for your interest in contributing to OpenLLM Web App! This guide will 
 2. **Install Dependencies**
 
    ```bash
-   pnpm install
+   bun install
    ```
 
 3. **Start Development Server**
 
    ```bash
-   pnpm dev
+   bun run dev
    ```
 
 4. **Verify Setup**
@@ -61,14 +60,17 @@ Thank you for your interest in contributing to OpenLLM Web App! This guide will 
 3. **Test Your Code**
 
    ```bash
-   # Run linting (oxlint, must report zero errors)
-   pnpm lint
+   # Run linting (must report zero errors)
+   bun run lint
 
-   # Build the project
-   pnpm build
+   # Run the tests
+   bun run test
+
+   # Type check and build the project (not `bun build`, which is Bun's bundler)
+   bun run build
 
    # Preview the build
-   pnpm preview
+   bun run preview
    ```
 
    Every pull request also gets a Vercel preview deployment. Check the link that Vercel posts on the PR.
@@ -173,7 +175,7 @@ Use conventional commits:
 
 - [ ] Code follows project conventions
 - [ ] Changes are tested locally
-- [ ] Build succeeds (`pnpm build`)
+- [ ] Build succeeds (`bun run build`)
 - [ ] No console errors in development
 - [ ] Database migrations handled (if applicable)
 - [ ] Documentation updated (if needed)

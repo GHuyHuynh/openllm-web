@@ -22,11 +22,11 @@ Error notices do not count: a "Connection Error" is never saved, by design. A re
 From the repo root:
 
 ```bash
-node .agents/skills/verify-chat-saving/scripts/check.mjs                      # everything, about 30 s
-node .agents/skills/verify-chat-saving/scripts/check.mjs edit-while-sending   # named runs only
+bun .agents/skills/verify-chat-saving/scripts/check.mjs                      # everything, about 30 s
+bun .agents/skills/verify-chat-saving/scripts/check.mjs edit-while-sending   # named runs only
 ```
 
-Needs `node_modules` (`pnpm install --frozen-lockfile`) and either Java 11+ or a running Docker. The first run downloads TLC 1.7.4 and, with Docker, a Java image. Both are pinned by checksum.
+Needs `node_modules` (`bun install --frozen-lockfile`) and either Java 11+ or a running Docker. The first run downloads TLC 1.7.4 and, with Docker, a Java image. Both are pinned by checksum.
 
 | Exit code | Meaning                                                                                         |
 | --------- | ----------------------------------------------------------------------------------------------- |

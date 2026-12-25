@@ -34,7 +34,6 @@ permissions:
 
 env:
   PI_VERSION: 1.10.0
-  PNPM_VERSION: 12.23.0
   AGENT_BROWSER_VERSION: 0.45.0
 
 jobs:
@@ -75,9 +74,12 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install pnpm and pi
+      - if: steps.pick.outputs.issue != ''
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install pi and agent-browser
         if: steps.pick.outputs.issue != ''
-        run: npm install -g "pnpm@$PNPM_VERSION" "@earendil-works/pi-coding-agent@$PI_VERSION" "agent-browser@$AGENT_BROWSER_VERSION"
+        run: npm install -g "@earendil-works/pi-coding-agent@$PI_VERSION" "agent-browser@$AGENT_BROWSER_VERSION"
 
       - name: Restore the factory's pi login
         if: steps.pick.outputs.issue != ''
@@ -156,7 +158,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: npm install -g "pnpm@$PNPM_VERSION" "@earendil-works/pi-coding-agent@$PI_VERSION" "agent-browser@$AGENT_BROWSER_VERSION"
+      - uses: oven-sh/setup-bun@v2
+      - run: npm install -g "@earendil-works/pi-coding-agent@$PI_VERSION" "agent-browser@$AGENT_BROWSER_VERSION"
       - name: Restore the factory's pi login
         env:
           PI_AUTH_JSON: ${{ secrets.PI_AUTH_JSON }}

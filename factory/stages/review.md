@@ -1,8 +1,8 @@
 Review the pull request in your inputs.
 
 1. `gh pr checkout <url>`, then read `gh pr diff` and the linked issue.
-2. Run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm lint`
-   and `node --test tests/` (run `git checkout index.html` afterwards if
+2. Run `bun install --frozen-lockfile`, `bun run build`, `bun run lint`
+   and `bun run test` (run `git checkout index.html` afterwards if
    the build left it modified).
 3. Check the diff against the acceptance criteria and `CONTRIBUTING.md`.
 4. If the change is visible to a user, drive it yourself in the running app

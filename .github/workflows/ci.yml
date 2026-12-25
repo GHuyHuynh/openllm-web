@@ -13,9 +13,6 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  PNPM_VERSION: 12.23.0
-
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -24,12 +21,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: npm install -g "pnpm@$PNPM_VERSION"
-      - run: pnpm install --frozen-lockfile
+      - uses: oven-sh/setup-bun@v2 # version: packageManager in package.json
+      - run: bun install --frozen-lockfile
       - name: Build
-        run: pnpm build
+        run: bun run build
       - name: Lint
-        run: pnpm lint
+        run: bun run lint

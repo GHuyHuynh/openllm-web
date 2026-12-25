@@ -60,7 +60,7 @@ blueprint:
     implement:
       worker: implementer
       inputs: Issue number, triage classification, acceptance criteria and affected files. On a retry, the reviewer's findings.
-      outputs: Branch name, pull request URL, and output of `pnpm lint` and `pnpm build`, and the app steps driven with the verification skill.
+      outputs: Branch name, pull request URL, and output of `bun run lint` and `bun run build`, and the app steps driven with the verification skill.
       prompt:
         file: stages/implement.md
       to:

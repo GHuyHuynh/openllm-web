@@ -21,7 +21,7 @@ Check the diff against:
 3. Correctness: streaming and abort handling in `src/ai-module`, Dexie schema
    migrations (an existing version must never be edited), React hook rules,
    and error states.
-4. Evidence: run `pnpm build`, `pnpm lint` and `node --test tests/` yourself
+4. Evidence: run `bun run build`, `bun run lint` and `bun run test` yourself
    on the PR branch. Do not trust the PR body. Drive user-visible
    changes in the running app with `.agents/skills/verify-openllm-web/SKILL.md`.
 5. Scope: anything the issue did not ask for is a finding.

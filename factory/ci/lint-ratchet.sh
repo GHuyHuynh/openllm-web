@@ -7,11 +7,11 @@ tmp=$(mktemp -d)
 trap 'git -C "$root" worktree remove --force "$tmp/base" >/dev/null 2>&1 || true; rm -rf "$tmp"' EXIT
 
 count() {
-  (cd "$1" && "$root/node_modules/.bin/oxlint" -c "$root/.oxlintrc.json" -f json >"$tmp/raw.json" 2>"$tmp/err.log" || true)
-  jq -e '.number_of_files > 0' "$tmp/raw.json" >/dev/null 2>&1 ||
-    { echo "oxlint produced no report in $1" >&2; cat "$tmp/err.log" "$tmp/raw.json" >&2; exit 2; }
-  jq -r '[.diagnostics[] | select(.severity == "error")] | group_by(.filename)[]
-    | "\(.[0].filename)\t\(length)"' "$tmp/raw.json" | sort > "$2"
+  (cd "$1" && bun lint --no-script -f json >"$tmp/raw.json" 2>"$tmp/err.log" || true)
+  jq -e 'length > 0' "$tmp/raw.json" >/dev/null 2>&1 ||
+    { echo "bun lint produced no report in $1" >&2; cat "$tmp/err.log" "$tmp/raw.json" >&2; exit 2; }
+  jq -r --arg dir "$(cd "$1" && pwd -P)/" '.[] | select(.errorCount > 0)
+    | "\(.filePath | ltrimstr($dir))\t\(.errorCount)"' "$tmp/raw.json" | sort > "$2"
   rm -f "$tmp/raw.json"
 }
 
@@ -21,6 +21,10 @@ if [ "$(git -C "$root" rev-parse "$base")" = "$(git -C "$root" rev-parse HEAD)" 
 else
   git -C "$root" worktree add -q --detach "$tmp/base" "$base"
   ln -s "$root/node_modules" "$tmp/base/node_modules"
+  # Lint the base with this commit's rules. Bun also reads oxlint and ESLint configs, and goes into
+  # oxlint mode if package.json lists oxlint, so replace all of those.
+  rm -f "$tmp/base"/{.oxlintrc.json,.oxlintrc.jsonc,.eslintrc*,eslint.config.*,.eslintignore}
+  cp "$root/bunfig.toml" "$root/package.json" "$tmp/base/"
   count "$tmp/base" "$tmp/base.tsv"
 fi
 
@@ -41,6 +45,6 @@ echo "$report"
 [ -n "${GITHUB_STEP_SUMMARY:-}" ] && printf '### Lint ratchet\n\n```\n%s\n```\n' "$report" >> "$GITHUB_STEP_SUMMARY"
 
 if [ -n "$regressions" ]; then
-  echo "Lint ratchet failed: fix the new errors (run: pnpm exec oxlint <file>)." >&2
+  echo "Lint ratchet failed: fix the new errors (run: bun lint --no-script <file>)." >&2
   exit 1
 fi

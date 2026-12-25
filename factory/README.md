@@ -29,17 +29,17 @@ An agent's "approve" is not enough to merge. Three gates must all pass:
 1. **Factory review.** The reviewer worker approves the PR, reading it cold.
 2. **Policy, decided by code** (`ci/automerge.sh`). The PR must:
    - be under 500 changed lines;
-   - not touch `.github/`, `factory/`, dependencies, or build, deploy, lint or TS config, `.gitignore` (oxlint skips what it lists), or agent skills (`.agents/`, except the feature map in `verify-openllm-web/features/`);
+   - not touch `.github/`, `factory/`, dependencies, or build, deploy, lint or TS config, `.gitignore` (`bun lint` skips what it lists), or agent skills (`.agents/`, except the feature map in `verify-openllm-web/features/`);
    - change no Dexie migration (`.version(`, `.stores(`, `.upgrade(`) and add no `oxlint-disable`, `eslint-disable` or `@ts-*` suppressions;
    - fit the limit of 3 auto-merges per 24 hours;
    - not be blocked by the kill switch (an open issue labelled `factory:halt`).
 
    If the PR passes, the script sets the `factory/review` commit status, labels the PR `factory:automerged` and runs `gh pr merge --auto --squash`. The squash commit credits the maintainer as co-author (`FACTORY_COAUTHOR`). Otherwise it comments why and adds `factory:needs-human`.
-3. **Required CI** (`.github/workflows/ci.yml`, job `checks`): `pnpm build` and `pnpm lint` ([oxlint](https://oxc.rs/docs/guide/usage/linter), rules in `.oxlintrc.json`). Both must pass with zero errors.
+3. **Required CI** (`.github/workflows/ci.yml`, job `checks`): `bun run build` and `bun run lint` ([`bun lint`](https://bun.com/docs/lint), rules in `bunfig.toml`). Both must pass with zero errors.
 
 The "Protect main" ruleset requires both `checks` and `factory/review`, so GitHub won't merge until both are green. Admins can still bypass it. `.github/workflows/factory-guard.yml` opens a `factory:halt` issue when a production deploy on Vercel fails. Close that issue to resume auto-merging.
 
-The **lint ratchet** (`ratchet.sh`) runs daily. CI keeps `main` at zero lint errors, so it normally finds nothing and stops. It has work after an admin bypasses CI, or when an oxlint upgrade finds more. Then it picks the file on `main` with the fewest errors and has the implementer fix only that file, with no suppressions. Code then checks that only that file changed, its errors are at 0, and the build and ratchet pass. Then it opens a `factory:ratchet` PR, which goes through the same three gates. If the agent can't fix a file, the script opens a `lint ratchet: <file>` issue and moves on to another file the next day.
+The **lint ratchet** (`ratchet.sh`) runs daily. CI keeps `main` at zero lint errors, so it normally finds nothing and stops. It has work after an admin bypasses CI, or when a Bun upgrade finds more. Then it picks the file on `main` with the fewest errors and has the implementer fix only that file, with no suppressions. Code then checks that only that file changed, its errors are at 0, and the build and ratchet pass. Then it opens a `factory:ratchet` PR, which goes through the same three gates. If the agent can't fix a file, the script opens a `lint ratchet: <file>` issue and moves on to another file the next day.
 
 ## Proof in the running app
 
@@ -60,7 +60,7 @@ The **weekly audit** (`maintain.sh`) follows [`maintain-verification-skill`](../
 | `factory.yaml` | Repo, secrets, pi harness defaults, blueprint |
 | `workers/{foreman,implementer,reviewer}/worker.md` | Worker prompts |
 | `stages/*.md` | Per-stage instructions |
-| `runners/linux-node.yaml` | Node 22 + pnpm + gh + Chrome + agent-browser + pi sandbox |
+| `runners/linux-node.yaml` | Node 22 (for pi) + Bun + gh + Chrome + agent-browser + pi sandbox |
 | `automations/issue-intake/` | Trigger: GitHub `issue_labeled` with `factory` |
 | `automations/lint-ratchet/` | Trigger: daily cron, enters the `ratchet` stage |
 | `automations/verify-maintenance/` | Trigger: weekly cron, enters the `maintain` stage |

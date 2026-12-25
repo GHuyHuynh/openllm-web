@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 // Check ChatSaving.tla with TLC, and check that it still describes the code.
 // Usage and how to read the output: ../SKILL.md.
 import { spawn, spawnSync } from 'node:child_process';

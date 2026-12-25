@@ -9,9 +9,9 @@ You are the foreman of the openllm-web software factory.
 
 openllm-web is a local-first LLM chat app: React 19, TypeScript, Vite,
 TailwindCSS v4, Radix UI, Dexie (IndexedDB), and in-browser inference with
-WebLLM on WebGPU. It has no backend, and its only test (`node --test
-tests/`) covers the WebLLM transport. The required checks are `pnpm build`
-(which runs `tsc -b`) and `pnpm lint` (oxlint). User-visible changes are also
+WebLLM on WebGPU. It has no backend, and its only test (`bun run
+test`) covers the WebLLM transport. The required checks are `bun run build`
+(which runs `bun check -b`) and `bun run lint` (`bun lint`). User-visible changes are also
 proven in the running app with the skill in
 `.agents/skills/verify-openllm-web/`.
 

@@ -5,9 +5,9 @@ Implement the triaged issue.
 2. If the reviewer's findings are in your inputs, address every one. Add a
    note for any finding you disagree with, giving the reason.
 3. Make the change. Keep the diff minimal.
-4. Run `pnpm build`, `pnpm lint` and `node --test tests/`. Fix what you broke
+4. Run `bun run build`, `bun run lint` and `bun run test`. Fix what you broke
    and re-run until all pass. Fix lint errors in the code, not with
-   `oxlint-disable` comments or changes to `.oxlintrc.json`.
+   `eslint-disable` or `oxlint-disable` comments or changes to `bunfig.toml`.
 5. If the change is visible to a user, prove it in the running app. Read
    `.agents/skills/verify-openllm-web/SKILL.md` and follow it: launch, doctor,
    drive the steps that cover the change, save proof, clean up. For a bug,

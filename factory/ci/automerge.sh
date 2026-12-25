@@ -7,7 +7,7 @@ MAX_LINES=${FACTORY_AUTOMERGE_MAX_LINES:-500}
 PER_DAY=${FACTORY_AUTOMERGE_PER_DAY:-3}
 COAUTHOR=${FACTORY_COAUTHOR-Huy Huynh <153124375+GHuyHuynh@users.noreply.github.com>}
 
-DENY_PATHS='^(\.github/|factory/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|vercel\.json$|index\.html$|public/|tsconfig[^/]*\.json$|vite\.config\.|\.claude|\.agents/|(.*/)?(\.oxlintrc\.jsonc?|oxlint\.config\.[a-z]+|\.eslintignore|\.gitignore)$)'
+DENY_PATHS='^(\.github/|factory/|package\.json$|bun\.lockb?$|vercel\.json$|index\.html$|public/|tsconfig[^/]*\.json$|vite\.config\.|\.claude|\.agents/|(.*/)?(\.?bunfig\.toml|\.oxlintrc\.jsonc?|oxlint\.config\.[a-z]+|\.eslintrc(\.[a-z]+)?|eslint\.config\.[a-z]+|\.eslintignore|\.gitignore)$)'
 ALLOW_PATHS='^\.agents/skills/verify-openllm-web/features/[^/]+\.md$'
 DENY_MIGRATION='\.version\(|\.stores\(|\.upgrade\('
 DENY_SUPPRESSION='(oxlint|eslint)-disable|@ts-ignore|@ts-nocheck|@ts-expect-error'

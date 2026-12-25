@@ -18,7 +18,7 @@ them. In short:
   worker), `src/actions` and `src/constants`.
 - Use strict TypeScript and follow
   `.agents/skills/typescript-best-practices/SKILL.md`: no `any`, no `as` casts,
-  no `!`. `pnpm lint` enforces those three. Write functional components with
+  no `!`. `bun run lint` enforces those three. Write functional components with
   hooks. Style with Tailwind classes and follow the existing patterns.
 - If you change the Dexie schema, add a new version with a migration. Never
   edit an existing version in place, because users' data lives in their
@@ -32,7 +32,7 @@ code you change), mention them in the PR; do not fix them, and never open a seco
 Do not reformat files you did not otherwise change, do not upgrade dependencies, and do not
 touch `vercel.json` unless the issue asks you to.
 
-`pnpm build` rewrites `index.html` and then restores it. If a build fails
+`bun run build` rewrites `index.html` and then restores it. If a build fails
 halfway, run `git checkout index.html` before you commit.
 
 The runner has Chrome and `agent-browser`, so you can drive the app with

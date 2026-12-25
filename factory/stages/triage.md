@@ -6,7 +6,7 @@ Triage the incoming GitHub issue on `GHuyHuynh/openllm-web`.
 3. Find the files the change will touch. Read them. Don't guess.
 4. Classify the issue as `bug`, `feature`, `chore`, `question` or `unclear`.
 5. Write acceptance criteria as a short checklist that a reviewer can verify
-   from the diff, `pnpm build` and `pnpm lint`.
+   from the diff, `bun run build` and `bun run lint`.
 6. If the change is visible to a user, name the file in
    `.agents/skills/verify-openllm-web/features/` that covers it, and add a
    criterion for the steps that must pass in the running app.

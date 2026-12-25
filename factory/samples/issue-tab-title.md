@@ -9,7 +9,7 @@ in different tabs, you can't tell them apart.
 - While the chat has no generated title yet, or on a new chat, the tab title is `New chat · OpenLLM`.
 - The home, about and contact pages show `OpenLLM`, `About · OpenLLM` and `Contact · OpenLLM`.
 - The title updates when the chat's generated title arrives, without a reload.
-- `pnpm lint` and `pnpm build` pass.
+- `bun run lint` and `bun run build` pass.
 
 ## Notes
 

@@ -42,7 +42,7 @@ smoke=0
 { "$helper" launch && "$helper" doctor; } >"$LOGS/smoke.log" 2>&1 || smoke=1
 collect_proof smoke >&2
 [ "$smoke" -eq 0 ] || fail "launch and doctor failed with the edited helper"
-pnpm lint >"$LOGS/lint.log" 2>&1 || fail "pnpm lint failed (see $LOGS/lint.log)"
+bun run lint >"$LOGS/lint.log" 2>&1 || fail "bun run lint failed (see $LOGS/lint.log)"
 
 if [ -n "$(git status --porcelain -- "$SKILL")" ]; then
   git add -- "$SKILL"
@@ -62,7 +62,7 @@ $(sed '/^OUTCOME: /d' <<<"$report")
 ## Checks
 
 - The helper's \`launch\` and \`doctor\` pass
-- \`pnpm lint\`: passes
+- \`bun run lint\`: passes
 
 Opened by the weekly audit (\`factory/maintain.sh\`).
 BODY

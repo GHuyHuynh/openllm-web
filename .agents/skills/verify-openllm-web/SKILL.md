@@ -15,10 +15,10 @@ V=.agents/skills/verify-openllm-web/scripts/verify.mjs
 
 ## Launch
 
-Needs Node 22+, `pnpm`, `agent-browser` on `PATH`, and Chrome.
+Needs Bun 1.5+, `agent-browser` on `PATH`, and Chrome.
 
 ```bash
-pnpm install --frozen-lockfile   # only if node_modules is missing
+bun install --frozen-lockfile   # only if node_modules is missing
 $V launch                        # no WebGPU: fast, no download
 $V launch --gpu                  # real NVIDIA GPU: the model answers (not on GitHub runners)
 $V launch --webgpu               # software GPU: loads the real model, too slow to answer
@@ -46,7 +46,7 @@ The error reply is the app's real behavior in a browser without WebGPU. It is no
 
 `--webgpu` cannot prove an answer: the software GPU loaded the model in 6.5 minutes, then produced nothing in 9 more. Each `--gpu` or `--webgpu` run starts with an empty profile, so it downloads the model again (about 700 MB).
 
-**Isolation.** Each run has its own server, port, profile and browser session. For a second instance, set both variables on every command: `VERIFY_RUN=second VERIFY_PORT=5392 $V launch`. Launch refuses a run name or port that is in use. Never drive port 5173: that is the user's own `pnpm dev`.
+**Isolation.** Each run has its own server, port, profile and browser session. For a second instance, set both variables on every command: `VERIFY_RUN=second VERIFY_PORT=5392 $V launch`. Launch refuses a run name or port that is in use. Never drive port 5173: that is the user's own `bun run dev`.
 
 ## Doctor
 
@@ -120,4 +120,4 @@ Cleanup stops only the recorded server, this run's browser session and, after `-
 
 - **`--gpu: ...` or `Chrome did not get the GPU`.** The first names what the machine lacks. If the second appears where `nvidia-smi` works, retry once, then report it. Do not fall back to `--webgpu` and call the answer verified.
 - **`Port 5391 is already in use`.** Another run or program owns it. Use `VERIFY_RUN` and `VERIFY_PORT`; do not kill the owner.
-- **`dependencies did not settle`.** Usually an import that does not resolve. Run `pnpm build` to see the error.
+- **`dependencies did not settle`.** Usually an import that does not resolve. Run `bun run build` to see the error.

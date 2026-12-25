@@ -21,7 +21,7 @@ samplingRate: 100
 Grade the completed `implement` stage run as a strict openllm-web maintainer would.
 
 1. Does the diff meet every acceptance criterion from triage and nothing more?
-2. Did the transcript show `pnpm lint` and `pnpm build` passing after the final change?
+2. Did the transcript show `bun run lint` and `bun run build` passing after the final change?
 3. Does the code follow CONTRIBUTING.md: strict TypeScript without `any`, functional
    components, Tailwind patterns, and Dexie queries in `src/lib/db/queries.ts`?
 4. If the change is visible to a user, did the run drive it in the running app with
