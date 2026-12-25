@@ -1,3 +1,7 @@
 allowBuilds:
   '@tailwindcss/oxide': true
   esbuild: true
+overrides:
+  # AI SDK 5 asks for undici 5, which has known vulnerabilities and no fixed 5.x.
+  # Remove this once ai is upgraded to a version that uses undici 6 or later.
+  '@ai-sdk/provider-utils>undici': ^6.29.2

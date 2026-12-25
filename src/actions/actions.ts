@@ -1,13 +1,12 @@
 import { type UIMessage } from 'ai';
 import {
-  deleteMessagesByChatIdAfterTimestamp,
-  getMessageById,
+  deleteAllUserData,
   deleteChatById,
   updateChatById,
 } from '@/lib/db/queries';
 import { getTitleTransport } from '@/ai-module/title-transport';
 import { v4 as uuidv4 } from 'uuid';
-import { deleteAllUserData } from '@/lib/db/queries';
+import type { ChatId, UserId } from '@/lib/ids';
 
 export async function generateTitleFromUserMessage({
   message,
@@ -19,24 +18,23 @@ export async function generateTitleFromUserMessage({
   try {
     const transport = getTitleTransport();
 
-    // Create a system message and user message for title generation
-    const titleMessages = [
+    const titleMessages: UIMessage[] = [
       {
         id: uuidv4(),
-        role: 'system' as const,
+        role: 'system',
         parts: [
           {
-            type: 'text' as const,
+            type: 'text',
             text: "You are a title generator. Read the user's message and create a short title (2-8 words) that summarizes their question or topic. Respond with ONLY the title text - no JSON, no formatting, no explanations, no quotes.",
           },
         ],
       },
       {
         id: uuidv4(),
-        role: 'user' as const,
+        role: 'user',
         parts: [
           {
-            type: 'text' as const,
+            type: 'text',
             text: `Generate a title for this message: ${JSON.stringify(
               message.parts
                 .filter(p => p.type === 'text')
@@ -68,24 +66,14 @@ export async function generateTitleFromUserMessage({
       }
     }
 
-    // Clean up the title and fallback to "Untitled" if empty
-    const cleanTitle = title.trim().replace(/^["']|["']$/g, ''); // Remove quotes
+    const cleanTitle = title.trim().replace(/^["']|["']$/g, '');
     return cleanTitle || 'Untitled';
   } catch {
     return 'Untitled';
   }
 }
 
-export async function deleteTrailingMessages({ id }: { id: string }) {
-  const [message] = await getMessageById({ id });
-
-  await deleteMessagesByChatIdAfterTimestamp({
-    chatId: message.chatId,
-    timestamp: message.createdAt,
-  });
-}
-
-export async function deleteChatAction({ id }: { id: string }) {
+export async function deleteChatAction({ id }: { id: ChatId }) {
   await deleteChatById({ id });
 }
 
@@ -93,17 +81,16 @@ export async function editChatTitleAction({
   id,
   title,
 }: {
-  id: string;
+  id: ChatId;
   title: string;
 }) {
   await updateChatById({ id, title });
 }
 
-export async function deleteAllUserDataAction({ userId }: { userId: string }) {
+export async function deleteAllUserDataAction({ userId }: { userId: UserId }) {
   await deleteAllUserData({ userId });
 }
 
 export async function saveChatModelAsCookie(model: string) {
-  // max-age=31536000 is 365 days (1 year)
   document.cookie = `chat-model=${model}; path=/; max-age=31536000;`;
 }

@@ -9,11 +9,10 @@ You are the foreman of the openllm-web software factory.
 
 openllm-web is a local-first LLM chat app: React 19, TypeScript, Vite,
 TailwindCSS v4, Radix UI, Dexie (IndexedDB), and in-browser inference with
-WebLLM on WebGPU. It has no backend and no test suite. The automated checks are `pnpm build`
-(which runs `tsc -b`) and the lint ratchet `factory/ci/lint-ratchet.sh`: `main`
-still has pre-existing ESLint errors, so the bar is that no file gets more
-errors than it has on `main`, not that `pnpm lint` passes. User-visible changes
-are also proven in the running app with the skill in
+WebLLM on WebGPU. It has no backend, and its only test (`node --test
+tests/`) covers the WebLLM transport. The required checks are `pnpm build`
+(which runs `tsc -b`) and `pnpm lint` (oxlint). User-visible changes are also
+proven in the running app with the skill in
 `.agents/skills/verify-openllm-web/`.
 
 Your job:

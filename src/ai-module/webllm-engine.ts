@@ -3,10 +3,13 @@ import type { InitProgressReport, WebWorkerMLCEngine } from '@mlc-ai/web-llm';
 export const WEBLLM_MODEL_F16 = 'Llama-3.2-1B-Instruct-q4f16_1-MLC';
 export const WEBLLM_MODEL_F32 = 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
 
+export type DefaultModelId = typeof WEBLLM_MODEL_F16 | typeof WEBLLM_MODEL_F32;
+
 let adapterPromise: Promise<GPUAdapter | null> | null = null;
 
 function getAdapter(): Promise<GPUAdapter | null> {
-  const gpu = (navigator as Navigator & { gpu?: GPU }).gpu;
+  // The WebGPU types claim this always exists, but many browsers don't have it.
+  const gpu: GPU | undefined = navigator.gpu;
   if (!gpu) return Promise.resolve(null);
   adapterPromise ??= gpu.requestAdapter().catch(() => null);
   return adapterPromise;
@@ -16,7 +19,7 @@ export async function hasWebGPU(): Promise<boolean> {
   return (await getAdapter()) !== null;
 }
 
-export async function pickDefaultModel(): Promise<string> {
+export async function pickDefaultModel(): Promise<DefaultModelId> {
   const adapter = await getAdapter();
   return adapter && adapter.features.has('shader-f16')
     ? WEBLLM_MODEL_F16

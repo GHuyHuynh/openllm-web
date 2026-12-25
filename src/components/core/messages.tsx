@@ -2,20 +2,19 @@ import { PreviewMessage, ThinkingMessage } from '@/components/core/message';
 import { Greeting } from '@/components/core/greeting';
 import { memo } from 'react';
 import equal from 'fast-deep-equal';
-import type { UseChatHelpers } from '@ai-sdk/react';
 import { motion } from 'motion/react';
 import { useMessages } from '@/hooks/use-messages';
+import type { ChatSnapshot } from '@/hooks/use-chat-session';
+import type { ChatId } from '@/lib/ids';
 import type { ChatMessage } from '@/lib/types';
 import type { EditMessage } from '@/components/core/message-editor';
-import { useDataStream } from '@/hooks/use-data-stream';
 
 interface MessagesProps {
-  chatId: string;
-  status: UseChatHelpers<ChatMessage>['status'];
+  chatId: ChatId;
+  status: ChatSnapshot['status'];
   messages: ChatMessage[];
   editMessage: EditMessage;
   isReadonly: boolean;
-  isArtifactVisible: boolean;
 }
 
 function PureMessages({
@@ -35,8 +34,6 @@ function PureMessages({
     chatId,
     status,
   });
-
-  useDataStream();
 
   return (
     <div
@@ -58,9 +55,9 @@ function PureMessages({
         />
       ))}
 
-      {status === 'submitted' &&
-        messages.length > 0 &&
-        messages[messages.length - 1].role === 'user' && <ThinkingMessage />}
+      {status === 'submitted' && messages.at(-1)?.role === 'user' && (
+        <ThinkingMessage />
+      )}
 
       <motion.div
         ref={messagesEndRef}
@@ -74,6 +71,7 @@ function PureMessages({
 
 export const Messages = memo(PureMessages, (prevProps, nextProps) => {
   if (prevProps.status !== nextProps.status) return false;
+  if (prevProps.editMessage !== nextProps.editMessage) return false;
   if (prevProps.messages.length !== nextProps.messages.length) return false;
   if (!equal(prevProps.messages, nextProps.messages)) return false;
 

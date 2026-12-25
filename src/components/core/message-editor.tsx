@@ -10,14 +10,15 @@ import { Textarea } from '@/components/ui/textarea';
 import type { ChatMessage } from '@/lib/types';
 import { getTextFromMessage } from '@/lib/utils';
 
-/**
- * Replaces `message` with `text`, drops every message after it and asks the
- * model for a new response. Resolves to false if the edit could not start.
- */
-export type EditMessage = (
-  message: ChatMessage,
-  text: string
-) => Promise<boolean>;
+export type EditMessage = (edit: {
+  message: ChatMessage;
+  text: string;
+}) => Promise<boolean>;
+
+function adjustHeight(textarea: HTMLTextAreaElement) {
+  textarea.style.height = 'auto';
+  textarea.style.height = `${textarea.scrollHeight + 2}px`;
+}
 
 export type MessageEditorProps = {
   message: ChatMessage;
@@ -40,22 +41,15 @@ export function MessageEditor({
   useEffect(() => {
     const textarea = textareaRef.current;
     if (textarea) {
-      adjustHeight();
+      adjustHeight(textarea);
       textarea.focus();
       textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     }
   }, []);
 
-  const adjustHeight = () => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${textareaRef.current.scrollHeight + 2}px`;
-    }
-  };
-
   const handleInput = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
     setDraftContent(event.target.value);
-    adjustHeight();
+    adjustHeight(event.target);
   };
 
   const trimmedDraft = draftContent.trim();
@@ -64,7 +58,7 @@ export function MessageEditor({
     if (!trimmedDraft || isSubmitting) return;
 
     setIsSubmitting(true);
-    const started = await editMessage(message, trimmedDraft);
+    const started = await editMessage({ message, text: trimmedDraft });
     setIsSubmitting(false);
 
     if (started) {

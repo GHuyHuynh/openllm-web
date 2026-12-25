@@ -1,10 +1,8 @@
+import type { UIMessage, UIMessageChunk, ChatTransport } from 'ai';
 import type {
-  UIMessage,
-  UIMessageChunk,
-  ChatRequestOptions,
-  ChatTransport,
-} from 'ai';
-import type { WebWorkerMLCEngine } from '@mlc-ai/web-llm';
+  ChatCompletionMessageParam,
+  WebWorkerMLCEngine,
+} from '@mlc-ai/web-llm';
 import { ChatSDKError } from '@/lib/errors';
 import { getEngine, hasWebGPU } from './webllm-engine';
 
@@ -12,6 +10,31 @@ type StreamingCallbacks = {
   onStreamingUpdate?: (messageId: string, content: string) => void;
   onStreamingEnd?: () => void;
 };
+
+type SendMessagesOptions = Parameters<
+  ChatTransport<UIMessage>['sendMessages']
+>[0];
+
+function toCompletionMessage(message: UIMessage): ChatCompletionMessageParam {
+  const { role } = message;
+  const content = message.parts
+    .filter(part => part.type === 'text')
+    .map(part => part.text)
+    .join('');
+
+  switch (role) {
+    case 'system':
+      return { role, content };
+    case 'user':
+      return { role, content };
+    case 'assistant':
+      return { role, content };
+    default: {
+      const _exhaustive: never = role;
+      return _exhaustive;
+    }
+  }
+}
 
 const inferenceQueues = new WeakMap<WebWorkerMLCEngine, Promise<void>>();
 
@@ -25,37 +48,27 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
   }
 
   async sendMessages(
-    options: {
-      trigger: 'submit-message' | 'regenerate-message';
-      chatId: string;
-      messageId: string | undefined;
-      messages: UIMessage[];
-      abortSignal: AbortSignal | undefined;
-    } & ChatRequestOptions
+    options: SendMessagesOptions
   ): Promise<ReadableStream<UIMessageChunk>> {
     const signal = options.abortSignal;
     signal?.throwIfAborted();
     const available = await hasWebGPU();
     signal?.throwIfAborted();
     if (!available) {
-      throw new ChatSDKError('bad_request:model', 'WebGPU is not available');
+      throw new ChatSDKError({
+        type: 'bad_request',
+        surface: 'model',
+        cause: 'WebGPU is not available',
+      });
     }
 
-    // Model loading is shared and can continue after a request is stopped.
     const engine = await getEngine(this.model);
     signal?.throwIfAborted();
-    const messages = options.messages.map(m => ({
-      role: m.role,
-      content: m.parts
-        .filter(p => p.type === 'text')
-        .map(p => p.text)
-        .join(''),
-    }));
 
     const chunks = await engine.chat.completions.create({
-      messages: messages as never,
+      messages: options.messages.map(toCompletionMessage),
       stream: true,
-      ...(options.body as object),
+      ...options.body,
     });
     const iterator = chunks[Symbol.asyncIterator]();
     let cancellation: Promise<void> | undefined;
@@ -78,7 +91,7 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
       async start(controller) {
         // WebLLM acquires its model lock inside next(), too late to stop a waiter.
         const previous = inferenceQueues.get(engine);
-        let releaseTurn!: () => void;
+        let releaseTurn = () => {};
         const turn = new Promise<void>(resolve => {
           releaseTurn = resolve;
         });
@@ -121,7 +134,7 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
           if (!cancellation) {
             controller.enqueue({
               type: 'error',
-              errorText: (error as Error).message,
+              errorText: error instanceof Error ? error.message : String(error),
             });
           }
         } finally {

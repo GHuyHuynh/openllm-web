@@ -1,4 +1,3 @@
-//import type { Chat } from '@/lib/db/schema';
 import {
   SidebarMenuAction,
   SidebarMenuButton,
@@ -14,6 +13,7 @@ import {
 import { MoreHorizontalIcon, TrashIcon } from '@/components/ui/icons';
 import { memo, useRef, useState } from 'react';
 import { type Chat } from '@/lib/db/schema';
+import type { ChatId } from '@/lib/ids';
 import { PencilIcon } from 'lucide-react';
 import { Input } from '../ui/input';
 
@@ -26,8 +26,8 @@ const PureChatItem = ({
 }: {
   chat: Chat;
   isActive: boolean;
-  onDelete: (chatId: string) => void;
-  onEditTitle: (chatId: string, title: string) => void;
+  onDelete: (id: ChatId) => void;
+  onEditTitle: (edit: Pick<Chat, 'id' | 'title'>) => void;
   setOpenMobile: (open: boolean) => void;
 }) => {
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -37,7 +37,7 @@ const PureChatItem = ({
   const handleSubmitEditTitle = () => {
     setIsEditingTitle(false);
     if (title.trim()) {
-      onEditTitle(chat.id, title);
+      onEditTitle({ id: chat.id, title });
     }
   };
 

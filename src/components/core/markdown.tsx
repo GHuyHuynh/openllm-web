@@ -1,4 +1,3 @@
-/* eslint @typescript-eslint/no-unused-vars: ['error', { ignoreRestSiblings: true }] */
 import { memo } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -20,12 +19,9 @@ const components: Partial<Components> = {
       );
     }
     return (
-      <CodeBlock
-        inline={false}
-        className={className}
-        children={children}
-        {...props}
-      />
+      <CodeBlock className={className} {...props}>
+        {children}
+      </CodeBlock>
     );
   },
   pre: ({ children }) => <>{children}</>,

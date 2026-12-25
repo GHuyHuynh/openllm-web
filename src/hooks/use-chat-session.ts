@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import type { ChatId } from '@/lib/ids';
 import type { ChatMessage } from '@/lib/types';
 
 export type ChatSnapshot = {
@@ -11,16 +12,16 @@ type ChatRequest = {
   saving: boolean;
 };
 
-const sessions = new Map<string, ChatSession>();
+const sessions = new Map<ChatId, ChatSession>();
 
 class ChatSession {
   snapshot?: ChatSnapshot;
   request?: ChatRequest;
   private listeners = new Set<() => void>();
 
-  private readonly id: string;
+  private readonly id: ChatId;
 
-  constructor(id: string) {
+  constructor(id: ChatId) {
     this.id = id;
   }
 
@@ -49,7 +50,7 @@ class ChatSession {
   }
 }
 
-export function getChatSession(id: string) {
+export function getChatSession(id: ChatId) {
   let session = sessions.get(id);
   if (!session) {
     session = new ChatSession(id);
@@ -58,9 +59,7 @@ export function getChatSession(id: string) {
   return session;
 }
 
-// Subscribe in the route before its database read, so a send that finishes
-// while reopening a chat can't leave the view with a stale message list.
-export function useChatSession(id: string) {
+export function useChatSession(id: ChatId) {
   const subscribe = useCallback(
     (listener: () => void) => getChatSession(id).subscribe(listener),
     [id]

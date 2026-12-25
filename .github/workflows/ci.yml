@@ -1,13 +1,9 @@
-# Required checks for every PR into main (the `checks` job is required by the
-# "Protect main" ruleset). The factory's auto-merge waits for it.
 name: ci
 
 on:
   pull_request:
   push:
     branches: [main]
-  # Pushes made with GITHUB_TOKEN don't trigger pull_request, so the factory
-  # dispatches this workflow on the PR branch (factory/ci/automerge.sh).
   workflow_dispatch:
 
 permissions:
@@ -35,7 +31,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build
         run: pnpm build
-      - name: Lint ratchet (no file gets more ESLint errors than on main)
-        run: factory/ci/lint-ratchet.sh
-      - name: Lint (informational until main reaches zero errors)
-        run: pnpm lint || echo "::warning::pnpm lint still reports errors on this commit"
+      - name: Lint
+        run: pnpm lint

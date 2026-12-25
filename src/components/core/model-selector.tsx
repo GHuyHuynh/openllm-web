@@ -12,19 +12,20 @@ import {
   WEBLLM_MODEL_F16,
   WEBLLM_MODEL_F32,
   pickDefaultModel,
+  type DefaultModelId,
 } from '@/ai-module/webllm-engine';
 import { Info } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-const QUANTIZATION: Record<string, string> = {
+const QUANTIZATION = {
   [WEBLLM_MODEL_F16]: '4-bit weights, 16-bit activations (q4f16_1)',
   [WEBLLM_MODEL_F32]: '4-bit weights, 32-bit activations (q4f32_1)',
-};
+} satisfies Record<DefaultModelId, string>;
 
 export function ModelSelector({
   className,
-}: {} & React.ComponentProps<typeof Button>) {
-  const [modelId, setModelId] = useState<string>(WEBLLM_MODEL_F16);
+}: Pick<React.ComponentProps<typeof Button>, 'className'>) {
+  const [modelId, setModelId] = useState<DefaultModelId>(WEBLLM_MODEL_F16);
 
   useEffect(() => {
     let cancelled = false;

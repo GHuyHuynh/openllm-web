@@ -7,14 +7,14 @@ A basic [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) v0.
 ```text
 issue labelled `factory`
   → triage    (foreman)      classify, write acceptance criteria, go / no-go
-  → implement (implementer)  branch, change, build + lint ratchet, prove it in the app, open PR
+  → implement (implementer)  branch, change, build + lint, prove it in the app, open PR
   → review    (reviewer)     cold review, re-run the checks, drive the app, verdict
       ↺ back to implement on changes_requested (3 implement attempts max)
       on approve: factory/ci/automerge.sh → GitHub auto-merge, or a human
   → handoff   (foreman)      comment on the issue
 
 daily 07:41 UTC
-  → ratchet   (implementer)  fix the ESLint errors in one file → PR → review → automerge.sh
+  → ratchet   (implementer)  if main has lint errors, fix one file → PR → review → automerge.sh
 
 Mondays 09:23 UTC
   → maintain  (implementer)  audit the verification skill → PR if needed → review → automerge.sh
@@ -29,17 +29,17 @@ An agent's "approve" is not enough to merge. Three gates must all pass:
 1. **Factory review.** The reviewer worker approves the PR, reading it cold.
 2. **Policy, decided by code** (`ci/automerge.sh`). The PR must:
    - be under 500 changed lines;
-   - not touch `.github/`, `factory/`, dependencies, or build, deploy, lint or TS config, or agent skills (`.agents/`, except the feature map in `verify-openllm-web/features/`);
-   - change no Dexie migration (`.version(`, `.stores(`, `.upgrade(`) and add no `eslint-disable` or `@ts-*` suppressions;
+   - not touch `.github/`, `factory/`, dependencies, or build, deploy, lint or TS config, `.gitignore` (oxlint skips what it lists), or agent skills (`.agents/`, except the feature map in `verify-openllm-web/features/`);
+   - change no Dexie migration (`.version(`, `.stores(`, `.upgrade(`) and add no `oxlint-disable`, `eslint-disable` or `@ts-*` suppressions;
    - fit the limit of 3 auto-merges per 24 hours;
    - not be blocked by the kill switch (an open issue labelled `factory:halt`).
 
    If the PR passes, the script sets the `factory/review` commit status, labels the PR `factory:automerged` and runs `gh pr merge --auto --squash`. The squash commit credits the maintainer as co-author (`FACTORY_COAUTHOR`). Otherwise it comments why and adds `factory:needs-human`.
-3. **Required CI** (`.github/workflows/ci.yml`, job `checks`): `pnpm build` and the lint ratchet. `main` still has pre-existing ESLint errors, so the ratchet fails a PR only if some file gets *more* errors than on `main`.
+3. **Required CI** (`.github/workflows/ci.yml`, job `checks`): `pnpm build` and `pnpm lint` ([oxlint](https://oxc.rs/docs/guide/usage/linter), rules in `.oxlintrc.json`). Both must pass with zero errors.
 
 The "Protect main" ruleset requires both `checks` and `factory/review`, so GitHub won't merge until both are green. Admins can still bypass it. `.github/workflows/factory-guard.yml` opens a `factory:halt` issue when a production deploy on Vercel fails. Close that issue to resume auto-merging.
 
-The **lint ratchet** (`ratchet.sh`) runs daily. It picks the file on `main` with the fewest ESLint errors and has the implementer fix only that file, with no suppressions. Code then checks that only that file changed, its errors are at 0, and the build and ratchet pass. Then it opens a `factory:ratchet` PR, which goes through the same three gates. If the agent can't fix a file, the script opens a `lint ratchet: <file>` issue and moves on to another file the next day. Once `main` reaches zero errors, make `pnpm lint` a hard step in `ci.yml`.
+The **lint ratchet** (`ratchet.sh`) runs daily. CI keeps `main` at zero lint errors, so it normally finds nothing and stops. It has work after an admin bypasses CI, or when an oxlint upgrade finds more. Then it picks the file on `main` with the fewest errors and has the implementer fix only that file, with no suppressions. Code then checks that only that file changed, its errors are at 0, and the build and ratchet pass. Then it opens a `factory:ratchet` PR, which goes through the same three gates. If the agent can't fix a file, the script opens a `lint ratchet: <file>` issue and moves on to another file the next day.
 
 ## Proof in the running app
 
@@ -65,7 +65,7 @@ The **weekly audit** (`maintain.sh`) follows [`maintain-verification-skill`](../
 | `automations/lint-ratchet/` | Trigger: daily cron, enters the `ratchet` stage |
 | `automations/verify-maintenance/` | Trigger: weekly cron, enters the `maintain` stage |
 | `run-local.sh`, `review-pr.sh`, `ratchet.sh`, `maintain.sh`, `lib.sh` | The blueprint driver: issue lane, review-an-existing-PR lane, lint ratchet lane, verification skill audit lane |
-| `ci/automerge.sh`, `ci/lint-ratchet.sh` | Auto-merge policy, lint ratchet check |
+| `ci/automerge.sh`, `ci/lint-ratchet.sh` | Auto-merge policy, "no file got worse" check for the ratchet lane |
 | `ci/cleanup-branches.sh` | Deletes the branches of auto-merged PRs (runs with the 30-minute sweep) |
 | `scorers/implement-quality/` | LLM judge for the implement stage |
 

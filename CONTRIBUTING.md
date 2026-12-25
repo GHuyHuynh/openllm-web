@@ -61,7 +61,7 @@ Thank you for your interest in contributing to OpenLLM Web App! This guide will 
 3. **Test Your Code**
 
    ```bash
-   # Run linting
+   # Run linting (oxlint, must report zero errors)
    pnpm lint
 
    # Build the project

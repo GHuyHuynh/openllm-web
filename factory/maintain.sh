@@ -1,16 +1,9 @@
 #!/usr/bin/env bash
-# Verification skill audit: compare .agents/skills/verify-openllm-web with the
-# app, and ship proven corrections as at most one PR. Run weekly.
-#
-# Usage: factory/maintain.sh
-# Exit:  0 clean, or PR auto-merge enabled, 3 needs a human,
-#        4 review rejected, 5 the audit was blocked or its change failed a check.
 set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 SKILL=.agents/skills/verify-openllm-web
 require_pi
 
-# Only one maintenance PR in flight at a time.
 open=$(gh pr list -R "$REPO" --state open --label factory:maintain --json number --jq '.[0].number // empty')
 if [ -n "$open" ]; then echo "maintain: PR #$open is still open; skipping."; exit 0; fi
 
@@ -23,7 +16,6 @@ report=$(run_stage implementer maintain high none "Branch (already checked out):
   "OUTCOME: clean   or   OUTCOME: changed   or   OUTCOME: blocked")
 outcome=$(last_tag OUTCOME <<<"$report" || true)
 
-# Report a failure once: reuse the open issue if there is one.
 fail() {
   echo "maintain: $1" >&2
   local title="verification skill audit needs a human" n body
@@ -35,7 +27,6 @@ fail() {
   exit 5
 }
 
-# Verify with code, not with the agent's report.
 changed=$(git diff --name-only origin/main; git ls-files --others --exclude-standard)
 others=$(grep -v "^$SKILL/" <<<"$changed" | grep -v '^$' || true)
 [ -z "$others" ] || fail "it changed files outside the skill: $(paste -sd, - <<<"$others")"
@@ -51,7 +42,7 @@ smoke=0
 { "$helper" launch && "$helper" doctor; } >"$LOGS/smoke.log" 2>&1 || smoke=1
 collect_proof smoke >&2
 [ "$smoke" -eq 0 ] || fail "launch and doctor failed with the edited helper"
-"$FACTORY/ci/lint-ratchet.sh" origin/main || fail "the lint ratchet check failed"
+pnpm lint >"$LOGS/lint.log" 2>&1 || fail "pnpm lint failed (see $LOGS/lint.log)"
 
 if [ -n "$(git status --porcelain -- "$SKILL")" ]; then
   git add -- "$SKILL"
@@ -71,7 +62,7 @@ $(sed '/^OUTCOME: /d' <<<"$report")
 ## Checks
 
 - The helper's \`launch\` and \`doctor\` pass
-- \`factory/ci/lint-ratchet.sh\`: no file got worse
+- \`pnpm lint\`: passes
 
 Opened by the weekly audit (\`factory/maintain.sh\`).
 BODY

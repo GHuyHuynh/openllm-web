@@ -1,16 +1,19 @@
 import { type ChatMessage } from '@/lib/types';
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useSWRConfig } from 'swr';
 import { liveQuery } from 'dexie';
 import { ChatHeader } from '@/components/core/chat-header';
 import { MultimodalInput } from '@/components/core/multimodal-input';
 import { Messages } from '@/components/core/messages';
+import type { EditMessage } from '@/components/core/message-editor';
 import { unstable_serialize } from 'swr/infinite';
 import { createChatHistoryPaginationKeyGetter } from '@/actions/fetch-history';
 import { Toast, type ToastProps } from '@/components/core/toast';
 import { toast as sonnerToast } from 'sonner';
 import { useLocation } from 'react-router';
-import { ChatSDKError } from '@/lib/errors';
+import { useLocalStorage } from 'usehooks-ts';
+import { describeReplyFailure, toReplyFailure } from '@/lib/error-reply';
+import type { ChatId } from '@/lib/ids';
 import { v4 as uuidv4 } from 'uuid';
 import { useUserId } from '@/hooks/use-user-id';
 import { getChatSession, type ChatSnapshot } from '@/hooks/use-chat-session';
@@ -25,7 +28,6 @@ import {
 } from '@/lib/db/queries';
 import { deleteTrailingMessages } from '@/lib/db/functions';
 import { generateTitleFromUserMessage } from '@/actions/actions';
-//import { Banner } from '@/components/ui/banner';
 
 function toast(props: Omit<ToastProps, 'id'>) {
   return sonnerToast.custom(id => <Toast id={id} {...props} />);
@@ -40,14 +42,22 @@ export function Chat({
   snapshot,
   isReadonly,
 }: {
-  id: string;
+  id: ChatId;
   initialMessages?: ChatMessage[];
   snapshot: ChatSnapshot | undefined;
   isReadonly: boolean;
 }) {
   const { mutate } = useSWRConfig();
   const userId = useUserId();
-  const [input, setInput] = useState<string>('');
+  const [draft, setDraft] = useLocalStorage('input', '');
+  const [input, setInput] = useState(draft);
+  const updateInput = useCallback(
+    (value: string) => {
+      setInput(value);
+      setDraft(value);
+    },
+    [setDraft]
+  );
   const { messages = initialMessages, status = 'ready' } = snapshot ?? {};
 
   useEffect(
@@ -78,7 +88,6 @@ export function Chat({
       const request = { controller, saving: true };
       session.request = request;
 
-      // An edit supplies the history that precedes the edited message.
       const previousMessages =
         options?.history ?? session.snapshot?.messages ?? initialMessages;
       const currentMessages = [...previousMessages, message];
@@ -144,8 +153,6 @@ export function Chat({
 
         const reader = stream.getReader();
         let accumulatedContent = '';
-        let lastUpdateTime = 0;
-        const UPDATE_THROTTLE = 1; // Adjust this value to control the update frequency
 
         const showReply = () => {
           const reply: ChatMessage = {
@@ -161,19 +168,14 @@ export function Chat({
           const { done, value } = await reader.read();
           if (done || signal.aborted) break;
 
-          // As before, a stream error chunk ends generation without replacing
-          // the text received so far with a Service Error.
           if (value.type === 'text-delta' && value.delta) {
             accumulatedContent += value.delta;
-            const now = Date.now();
-            if (now - lastUpdateTime > UPDATE_THROTTLE) {
-              showReply();
-              lastUpdateTime = now;
-            }
+            showReply();
+          } else if (value.type === 'error' && !accumulatedContent) {
+            throw new Error(value.errorText);
           }
         }
 
-        // Keep any text already streamed, but never create an empty reply on Stop.
         if (signal.aborted && !accumulatedContent) return;
 
         const reply = showReply();
@@ -185,87 +187,55 @@ export function Chat({
       } catch (error) {
         if (signal.aborted) return;
 
-        console.log('Error caught in chat component:', error);
-
-        const appendError = (errorMessage: ChatMessage) => {
-          const { messages = currentMessages, status = 'submitted' } =
-            session.snapshot ?? {};
-          session.update([...messages, errorMessage], status);
+        const failure = toReplyFailure(error);
+        const { reply, toast: toastText } = describeReplyFailure(failure);
+        const errorMessage: ChatMessage = {
+          id: uuidv4(),
+          role: 'assistant',
+          parts: [{ type: 'text', text: reply }],
         };
 
-        if (error instanceof ChatSDKError) {
-          console.log(
-            'ChatSDKError detected:',
-            error.type,
-            error.surface,
-            error.message
-          );
+        const { messages = currentMessages, status = 'submitted' } =
+          session.snapshot ?? {};
+        session.update([...messages, errorMessage], status);
 
-          // Create an assistant message with the error (marked as error with special prefix)
-          const errorMessageId = uuidv4();
-          const errorMessage: ChatMessage = {
-            id: errorMessageId,
-            role: 'assistant',
-            parts: [
-              {
-                type: 'text',
-                text: `[ERROR_MESSAGE] **Service Error**\n\n${error.message}\n\n**What you can do:**\n\n- Check your model configuration\n- Try again in a few moments\n- [Contact us](/contact) if the issue persists\n\nWe apologize for the inconvenience and are here to help resolve this issue.`,
-              },
-            ],
-          };
-
-          appendError(errorMessage);
-
-          // Save the error message to the database
-          request.saving = true;
-          try {
-            await saveMessages({
-              messages: [
-                {
-                  id: errorMessageId,
-                  role: 'assistant',
-                  parts: errorMessage.parts,
-                  createdAt: new Date(),
-                  chatId: id,
-                },
-              ],
+        switch (failure.kind) {
+          case 'service':
+            console.error('ChatSDKError detected:', {
+              chatId: id,
+              messageId: message.id,
+              type: failure.error.type,
+              surface: failure.error.surface,
+              message: failure.error.message,
+              cause: failure.error.cause,
             });
-          } catch (saveError) {
-            console.error('Failed to save error message:', saveError);
+            request.saving = true;
+            try {
+              await saveMessages({
+                messages: [
+                  { ...errorMessage, createdAt: new Date(), chatId: id },
+                ],
+              });
+            } catch (saveError) {
+              console.error('Failed to save error message:', saveError);
+            }
+            break;
+          case 'connection':
+            console.error('Failed to get a reply:', {
+              chatId: id,
+              messageId: message.id,
+              error: failure.error,
+            });
+            break;
+          default: {
+            const _exhaustive: never = failure;
+            void _exhaustive;
           }
-
-          // Also show toast for immediate feedback
-          toast({
-            type: 'error',
-            description: error.message,
-          });
-        } else {
-          // Handle other errors
-          console.log('Generic error:', error);
-
-          // Create a generic error message
-          const errorMessageId = uuidv4();
-          const errorMessage: ChatMessage = {
-            id: errorMessageId,
-            role: 'assistant',
-            parts: [
-              {
-                type: 'text',
-                text: `[ERROR_MESSAGE] **Connection Error**\n\nFailed to send your message. This may be due to a temporary connectivity issue.\n\n**What you can do:**\n\n- Check your internet connection\n- Verify your model configuration\n- Try sending your message again\n- [Contact us](/contact) if the issue persists\n\nWe apologize for the inconvenience and are here to help resolve this issue.`,
-              },
-            ],
-          };
-
-          appendError(errorMessage);
-
-          toast({
-            type: 'error',
-            description: 'Failed to send message. Please try again.',
-          });
         }
+
+        toast({ type: 'error', description: toastText });
       } finally {
         chatWatch.unsubscribe();
-        // A stopped send may finish after a follow-up has already started.
         session.finish(request);
       }
     },
@@ -277,27 +247,16 @@ export function Chat({
     const { request } = session;
     if (!request) return;
     request.controller.abort();
-    // Ready immediately during model loading; let writes and streamed text
-    // finish saving before allowing a follow-up or edit.
     if (!request.saving && session.snapshot?.status === 'submitted') {
       session.finish(request);
     }
   }, [id]);
 
-  // Messages are memoised and only re-render when their own content changes,
-  // so editMessage reads the latest state through refs instead of a closure.
-  const messagesRef = useRef(messages);
-  const statusRef = useRef(status);
-  const sendMessageRef = useRef(sendMessage);
-  useEffect(() => {
-    messagesRef.current = messages;
-    statusRef.current = status;
-    sendMessageRef.current = sendMessage;
-  }, [messages, status, sendMessage]);
-
-  const editMessage = useCallback(
-    async (message: ChatMessage, text: string): Promise<boolean> => {
-      if (statusRef.current !== 'ready') {
+  const editMessage = useCallback<EditMessage>(
+    async ({ message, text }) => {
+      const { messages: current = initialMessages, status = 'ready' } =
+        getChatSession(id).snapshot ?? {};
+      if (status !== 'ready') {
         toast({
           type: 'error',
           description: 'Wait for the current response to finish first.',
@@ -305,13 +264,10 @@ export function Chat({
         return false;
       }
 
-      const current = messagesRef.current;
       const index = current.findIndex(m => m.id === message.id);
       if (index === -1) return false;
 
       try {
-        // Removes the edited message and everything after it from IndexedDB.
-        // sendMessage saves the edited message again under the same id.
         await deleteTrailingMessages({ id: message.id });
       } catch (error) {
         console.error('Failed to delete trailing messages:', error);
@@ -327,18 +283,17 @@ export function Chat({
         parts: [{ type: 'text', text }],
       };
 
-      void sendMessageRef.current(editedMessage, {
+      void sendMessage(editedMessage, {
         history: current.slice(0, index),
       });
       return true;
     },
-    []
+    [id, initialMessages, sendMessage]
   );
 
   const { search } = useLocation();
 
   useEffect(() => {
-    // React Router can still expose the query after the browser URL consumes it.
     if (search !== window.location.search) return;
     const query = new URLSearchParams(search).get('query');
     if (!query) return;
@@ -354,14 +309,6 @@ export function Chat({
   return (
     <>
       <div className="flex flex-col min-w-0 h-dvh bg-background">
-        {/* <Banner
-          type="alert"
-          title="Due to high demand, we decided to limit API access and chat access to selected users."
-          description="If you are interested in using the API or chat, please "
-          linkText="contact us"
-          linkUrl={`${BASE_URL}/contact`}
-          defaultVisible={true}
-        /> */}
         <ChatHeader isReadonly={isReadonly} />
 
         <Messages
@@ -370,7 +317,6 @@ export function Chat({
           messages={messages}
           editMessage={editMessage}
           isReadonly={isReadonly}
-          isArtifactVisible={false}
         />
 
         <form className="flex mx-auto px-4 bg-background pb-1 md:pb-2 gap-2 w-full md:max-w-3xl">
@@ -378,7 +324,7 @@ export function Chat({
             <MultimodalInput
               chatId={id}
               input={input}
-              setInput={setInput}
+              setInput={updateInput}
               status={status}
               stop={stop}
               messages={messages}

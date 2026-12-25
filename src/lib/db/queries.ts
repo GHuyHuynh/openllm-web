@@ -1,21 +1,30 @@
 import { ChatSDKError } from '@/lib/errors';
 import { db, type Chat, type DBMessage } from '@/lib/db/schema';
+import type { ChatId, UserId } from '@/lib/ids';
 
-export async function createUser({ id }: { id: string }) {
+export async function createUser({ id }: { id: UserId }) {
   try {
     return await db.user.add({ id });
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError('bad_request:database', 'Failed to create user');
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to create user',
+    });
   }
 }
 
-export async function getUserById({ id }: { id: string }) {
+export async function getUserById({ id }: { id: UserId }) {
   try {
     return await db.user.get(id);
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError('bad_request:database', 'Failed to get user by id');
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to get user by id',
+    });
   }
 }
 
@@ -23,7 +32,7 @@ export async function saveUserMessage({
   userId,
   message,
 }: {
-  userId: string;
+  userId: UserId;
   message: Omit<DBMessage, 'role'>;
 }) {
   try {
@@ -43,11 +52,15 @@ export async function saveUserMessage({
     });
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError('bad_request:database', 'Failed to save message');
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to save message',
+    });
   }
 }
 
-export async function getChatById({ id }: { id: string }) {
+export async function getChatById({ id }: { id: ChatId }) {
   try {
     const selectedChat = await db.chat.get(id);
     if (!selectedChat) {
@@ -56,119 +69,86 @@ export async function getChatById({ id }: { id: string }) {
     return selectedChat;
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError('bad_request:database', 'Failed to get chat by id');
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to get chat by id',
+    });
   }
 }
 
 export async function getMessageById({ id }: { id: string }) {
   try {
-    const returnMessage = await db.message.where('id').equals(id).toArray();
-    return returnMessage;
+    return await db.message.get(id);
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError(
-      'bad_request:database',
-      'Failed to get message by id'
-    );
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to get message by id',
+    });
+  }
+}
+
+export type ChatPageCursor =
+  { kind: 'first' } | { kind: 'before'; chatId: ChatId };
+
+async function findPageChats({
+  userId,
+  cursor,
+}: {
+  userId: UserId;
+  cursor: ChatPageCursor;
+}): Promise<Chat[]> {
+  const userChats = db.chat.where('userId').equals(userId);
+
+  switch (cursor.kind) {
+    case 'first':
+      return userChats.sortBy('createdAt');
+    case 'before': {
+      const cursorChat = await db.chat.get(cursor.chatId);
+      if (!cursorChat) {
+        throw new ChatSDKError({
+          type: 'not_found',
+          surface: 'database',
+          cause: `Chat with id ${cursor.chatId} not found`,
+        });
+      }
+      return userChats
+        .and(chat => chat.createdAt < cursorChat.createdAt)
+        .sortBy('createdAt');
+    }
+    default: {
+      const _exhaustive: never = cursor;
+      return _exhaustive;
+    }
   }
 }
 
 export async function getChatsByUserId({
-  id,
+  userId,
   limit,
-  startingAfter,
-  endingBefore,
+  cursor,
 }: {
-  id: string;
+  userId: UserId;
   limit: number;
-  startingAfter: string | null;
-  endingBefore: string | null;
+  cursor: ChatPageCursor;
 }) {
   try {
-    const extendedLimit = limit + 1;
+    const chats = await findPageChats({ userId, cursor });
+    chats.reverse();
 
-    let filteredChats: Array<Chat> = [];
-
-    if (startingAfter) {
-      // Find the reference chat for cursor
-      const selectedChat = await db.chat.get(startingAfter);
-
-      if (!selectedChat) {
-        throw new ChatSDKError(
-          'not_found:database',
-          `Chat with id ${startingAfter} not found`
-        );
-      }
-
-      // Get chats created after the reference chat
-      filteredChats = await db.chat
-        .where('userId')
-        .equals(id)
-        .and(chat => chat.createdAt > selectedChat.createdAt)
-        .sortBy('createdAt');
-
-      // Sort in descending order and limit
-      filteredChats = filteredChats
-        .sort(
-          (a, b) =>
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        )
-        .slice(0, extendedLimit);
-    } else if (endingBefore) {
-      // Find the reference chat for cursor
-      const selectedChat = await db.chat.get(endingBefore);
-
-      if (!selectedChat) {
-        throw new ChatSDKError(
-          'not_found:database',
-          `Chat with id ${endingBefore} not found`
-        );
-      }
-
-      // Get chats created before the reference chat
-      filteredChats = await db.chat
-        .where('userId')
-        .equals(id)
-        .and(chat => chat.createdAt < selectedChat.createdAt)
-        .sortBy('createdAt');
-
-      // Sort in descending order and limit
-      filteredChats = filteredChats
-        .sort(
-          (a, b) =>
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        )
-        .slice(0, extendedLimit);
-    } else {
-      // Get all chats for the user
-      filteredChats = await db.chat
-        .where('userId')
-        .equals(id)
-        .sortBy('createdAt');
-
-      // Sort in descending order and limit
-      filteredChats = filteredChats
-        .sort(
-          (a, b) =>
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-        )
-        .slice(0, extendedLimit);
-    }
-
-    const hasMore = filteredChats.length > limit;
-
-    return {
-      chats: hasMore ? filteredChats.slice(0, limit) : filteredChats,
-      hasMore,
-    };
+    return { chats: chats.slice(0, limit), hasMore: chats.length > limit };
   } catch (error) {
     if (error instanceof ChatSDKError) {
       throw error;
     }
-    throw new ChatSDKError(
-      'bad_request:database',
-      'Failed to get chats by user id'
-    );
+    console.error(error);
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to get chats by user id',
+    });
   }
 }
 
@@ -187,11 +167,15 @@ export async function saveMessages({
     });
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError('bad_request:database', 'Failed to save messages');
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to save messages',
+    });
   }
 }
 
-export async function getMessagesByChatId({ id }: { id: string }) {
+export async function getMessagesByChatId({ id }: { id: ChatId }) {
   try {
     const messages = await db.message
       .orderBy('createdAt')
@@ -200,14 +184,15 @@ export async function getMessagesByChatId({ id }: { id: string }) {
     return messages;
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError(
-      'bad_request:database',
-      'Failed to get messages by chat id'
-    );
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to get messages by chat id',
+    });
   }
 }
 
-export async function deleteChatById({ id }: { id: string }) {
+export async function deleteChatById({ id }: { id: ChatId }) {
   try {
     await db.transaction('rw', db.chat, db.message, async () => {
       await db.chat.delete(id);
@@ -215,10 +200,11 @@ export async function deleteChatById({ id }: { id: string }) {
     });
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError(
-      'bad_request:database',
-      'Failed to delete chat by id'
-    );
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to delete chat by id',
+    });
   }
 }
 
@@ -227,7 +213,7 @@ export async function updateChatById({
   title,
   onlyIfUntitled = false,
 }: {
-  id: string;
+  id: ChatId;
   title: string;
   onlyIfUntitled?: boolean;
 }) {
@@ -243,10 +229,11 @@ export async function updateChatById({
     }
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError(
-      'bad_request:database',
-      'Failed to update chat by id'
-    );
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to update chat by id',
+    });
   }
 }
 
@@ -254,7 +241,7 @@ export async function deleteMessagesByChatIdAfterTimestamp({
   chatId,
   timestamp,
 }: {
-  chatId: string;
+  chatId: ChatId;
   timestamp: Date;
 }) {
   try {
@@ -275,10 +262,11 @@ export async function deleteMessagesByChatIdAfterTimestamp({
     }
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError(
-      'bad_request:database',
-      'Failed to delete messages by chat id after timestamp'
-    );
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to delete messages by chat id after timestamp',
+    });
   }
 }
 
@@ -286,13 +274,11 @@ export async function getMessageCountByUserId({
   id,
   differenceInHours,
 }: {
-  id: string;
+  id: UserId;
   differenceInHours: number;
 }) {
   try {
-    const twentyFourHoursAgo = new Date(
-      Date.now() - differenceInHours * 60 * 60 * 1000
-    );
+    const since = new Date(Date.now() - differenceInHours * 60 * 60 * 1000);
 
     const userChats = await db.chat.where('userId').equals(id).toArray();
 
@@ -307,34 +293,38 @@ export async function getMessageCountByUserId({
       .equals('user')
       .and(
         message =>
-          message.createdAt >= twentyFourHoursAgo &&
-          userChatIds.includes(message.chatId)
+          message.createdAt >= since && userChatIds.includes(message.chatId)
       )
       .count();
 
     return messageCount;
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError(
-      'bad_request:database',
-      'Failed to get message count by user id'
-    );
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to get message count by user id',
+    });
   }
 }
 
-export async function deleteAllUserData({ userId }: { userId: string }) {
+export async function deleteAllUserData({ userId }: { userId: UserId }) {
   try {
     await db.transaction('rw', [db.chat, db.message, db.user], async () => {
-      const chatIds = await db.chat.where('userId').equals(userId).primaryKeys();
+      const chatIds = await db.chat
+        .where('userId')
+        .equals(userId)
+        .primaryKeys();
       await db.message.where('chatId').anyOf(chatIds).delete();
       await db.chat.where('userId').equals(userId).delete();
       await db.user.delete(userId);
     });
   } catch (error) {
     console.error(error);
-    throw new ChatSDKError(
-      'bad_request:database',
-      'Failed to delete all user data'
-    );
+    throw new ChatSDKError({
+      type: 'bad_request',
+      surface: 'database',
+      cause: 'Failed to delete all user data',
+    });
   }
 }

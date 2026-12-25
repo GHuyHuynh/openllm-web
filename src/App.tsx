@@ -1,6 +1,3 @@
-/**
- * Main Layout Component
- */
 import { Toaster } from 'sonner';
 import { HomePage } from '@/pages/home/home-page';
 import { BrowserRouter, Routes, Route } from 'react-router';
@@ -15,7 +12,6 @@ import { Suspense, type ReactNode } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { AppSidebar } from '@/components/core/app-sidebar';
 import { BASE_URL } from '@/constants/constants';
-import { DataStreamProvider } from '@/components/core/data-stream-provider';
 import { WaveLoaderScreen } from '@/components/ui/wave-loader';
 import { AboutPage } from '@/pages/about/about-page';
 import { useDocumentTitle } from '@/hooks/use-document-title';
@@ -39,9 +35,7 @@ function Providers({ children }: ProvidersProps) {
           <Suspense fallback={<WaveLoaderScreen />}>
             <UserProvider>
               <SidebarProvider defaultOpen={false}>
-                <BrowserRouter basename={BASE_URL}>
-                  <DataStreamProvider>{children}</DataStreamProvider>
-                </BrowserRouter>
+                <BrowserRouter basename={BASE_URL}>{children}</BrowserRouter>
               </SidebarProvider>
             </UserProvider>
           </Suspense>
@@ -51,7 +45,6 @@ function Providers({ children }: ProvidersProps) {
   );
 }
 
-// Layout component that includes sidebar and main content
 function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
@@ -66,10 +59,8 @@ function AppContent() {
 
   return (
     <>
-      {/* Toaster */}
       <Toaster position="top-center" />
 
-      {/* Routes with Layout */}
       <Routes>
         <Route
           path="/"
