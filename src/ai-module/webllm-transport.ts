@@ -37,6 +37,11 @@ function toCompletionMessage(message: UIMessage): ChatCompletionMessageParam {
 }
 
 const inferenceQueues = new WeakMap<WebWorkerMLCEngine, Promise<void>>();
+const pendingInference = new Set<Promise<void>>();
+
+export function getPendingInference() {
+  if (pendingInference.size) return Promise.all(pendingInference);
+}
 
 export class WebLLMChatTransport implements ChatTransport<UIMessage> {
   private model: string | undefined;
@@ -50,8 +55,32 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
   async sendMessages(
     options: SendMessagesOptions
   ): Promise<ReadableStream<UIMessageChunk>> {
+    options.abortSignal?.throwIfAborted();
+    let resolve = () => {};
+    const pending = new Promise<void>(done => {
+      resolve = done;
+    });
+    pendingInference.add(pending);
+    const finish = () => {
+      pendingInference.delete(pending);
+      resolve();
+    };
+    try {
+      return await this.startStream({ options, finish });
+    } catch (error) {
+      finish();
+      throw error;
+    }
+  }
+
+  private async startStream({
+    options,
+    finish,
+  }: {
+    options: SendMessagesOptions;
+    finish: () => void;
+  }): Promise<ReadableStream<UIMessageChunk>> {
     const signal = options.abortSignal;
-    signal?.throwIfAborted();
     const available = await hasWebGPU();
     signal?.throwIfAborted();
     if (!available) {
@@ -142,6 +171,7 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
           // Keep the turn until an aborted iterator has released the worker lock.
           if (cancellation) await cancellation.catch(() => {});
           releaseTurn();
+          finish();
           if (!cancellation) {
             onStreamingEnd?.();
             controller.close();

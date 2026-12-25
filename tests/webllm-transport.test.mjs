@@ -7,6 +7,8 @@ mock.module('../src/ai-module/webllm-engine', () => ({
 }));
 const { WebLLMChatTransport } =
   await import('../src/ai-module/webllm-transport.ts');
+const { countContextTokens } =
+  await import('../src/ai-module/webllm-context-tokens.ts');
 
 function send(chatId, abortSignal) {
   return new WebLLMChatTransport().sendMessages({
@@ -86,3 +88,74 @@ test('Stop closes a queued request without interrupting the active request', asy
   expect(interrupts).toBe(0);
   expect(queuedReads, 'the stopped waiter must never call next()').toBe(0);
 }, 3000);
+
+test('Context reuses counts for unchanged text on the same engine', async () => {
+  const tokenize = mock(async text => text.split(' '));
+  const engine = { tokenize };
+  const signal = new AbortController().signal;
+  expect(await countContextTokens({ engine, text: 'Hello', signal })).toBe(1);
+  expect(await countContextTokens({ engine, text: 'Hello', signal })).toBe(1);
+  expect(tokenize).toHaveBeenCalledTimes(1);
+  expect(await countContextTokens({ engine, text: 'Hello again', signal })).toBe(2);
+  expect(await countContextTokens({ engine: { tokenize }, text: 'Hello', signal })).toBe(1);
+  expect(tokenize).toHaveBeenCalledTimes(3);
+});
+
+test('Context cache misses wait for starting and queued inference', async () => {
+  const creating = Promise.withResolvers();
+  const streaming = Promise.withResolvers();
+  const finishActive = Promise.withResolvers();
+  const queuedStreaming = Promise.withResolvers();
+  const finishQueued = Promise.withResolvers();
+  const tokenize = mock(async () => [1]);
+  const engine = {
+    tokenize,
+    chat: {
+      completions: {
+        async create({ messages }) {
+          if (messages[0].content === 'active') {
+            await creating.promise;
+            return (async function* () {
+              streaming.resolve();
+              await finishActive.promise;
+              yield chunk('first');
+            })();
+          }
+          return (async function* () {
+            queuedStreaming.resolve();
+            await finishQueued.promise;
+            yield chunk('second');
+          })();
+        },
+      },
+    },
+  };
+  globalThis.testWebLLMEngine = engine;
+  const signal = new AbortController().signal;
+  const abandoned = new AbortController();
+  // A send starting in the same turn as the count must get priority.
+  const count = countContextTokens({ engine, text: 'current', signal });
+  const discarded = countContextTokens({ engine, text: 'old', signal: abandoned.signal }).catch(error => error);
+  const active = send('active');
+  try {
+    await Bun.sleep(10);
+    expect(tokenize).not.toHaveBeenCalled();
+    creating.resolve();
+    await streaming.promise;
+    await send('queued');
+    abandoned.abort();
+    finishActive.resolve();
+    await queuedStreaming.promise;
+    expect(tokenize).not.toHaveBeenCalled();
+    finishQueued.resolve();
+    expect(await count).toBe(1);
+    expect(await discarded).toBe(abandoned.signal.reason);
+    expect(tokenize).toHaveBeenCalledTimes(1);
+    expect(tokenize).toHaveBeenCalledWith('current');
+  } finally {
+    creating.resolve();
+    finishActive.resolve();
+    finishQueued.resolve();
+    await active;
+  }
+});

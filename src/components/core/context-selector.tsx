@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { countContextTokens } from '@/ai-module/webllm-context-tokens';
 import {
   getLoadedDefaultEngine,
   subscribeToLoadedEngine,
@@ -42,14 +43,14 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
 
   useEffect(() => {
     if (!engine) return;
-    let cancelled = false;
-    // Count on the worker without making the send or reply wait for it.
+    const controller = new AbortController();
+    const { signal } = controller;
     const count = async () => {
       const counts: Counts = { user: 0, assistant: 0 };
       try {
         for (const { role, text } of texts) {
-          counts[role] += (await engine.tokenize(text)).length;
-          if (cancelled) return;
+          counts[role] += await countContextTokens({ engine, text, signal });
+          if (signal.aborted) return;
         }
         setExact({ texts, engine, counts });
       } catch {
@@ -57,9 +58,7 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
       }
     };
     void count();
-    return () => {
-      cancelled = true;
-    };
+    return () => controller.abort();
   }, [engine, texts]);
 
   const counts =
