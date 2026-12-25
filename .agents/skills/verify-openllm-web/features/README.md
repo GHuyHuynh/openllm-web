@@ -6,7 +6,7 @@ What users can do in OpenLLM, how they reach it, and what proves it works. Drive
 
 - `$V doctor` exits 0.
 - The viewport is 1280x800, as launch sets it, unless a step says otherwise.
-- The database starts empty, so each file creates the chats it needs through the UI.
+- A fresh launch starts with an empty database. If you reuse a session, create any additional chats through the UI and account for the chats already saved.
 - Commands use the default port. If you set `VERIFY_PORT`, change `5391` in URLs to match.
 
 ## Proof standard
@@ -25,7 +25,7 @@ Each file has an H1 title, one paragraph on the user-visible behavior, and four 
 ## Features
 
 - [Send a message](./send-message.md) covers every way to start a chat, the answer, stopping it, and the no-WebGPU error.
-- [Work with messages](./message-actions.md) covers editing a sent message and copying a reply.
+- [Work with messages](./message-actions.md) covers editing, copying replies, and copying code blocks.
 - [Chat history](./chat-history.md) covers the sidebar, reopening, renaming, deleting, and tab titles.
 - [Model card](./model-card.md) covers the model information menu.
 - [Pages and theme](./pages-and-theme.md) covers About, Contact, not-found pages, themes, and the mobile layout.

@@ -19,7 +19,7 @@ Every chat is listed in the sidebar, newest first and grouped by date. A user ca
 
 ## Driving it with verify.mjs
 
-Preconditions: start with an empty database for the first step, then create two chats as in [Send a message](./send-message.md), using `New` between them.
+Preconditions: start with an empty database for the first step, then create two chats as in [Send a message](./send-message.md), using `New` between them. Reopen the desktop sidebar before interacting with it after a reload.
 
 - **Empty list.** Run `$V ab click '[data-testid=sidebar-toggle-button]'`. The sidebar reads `Your conversations will appear here once you start chatting!`
 - **List.** With two chats, `$V ab get count 'a[href^="/chat/"]'` prints `2`, under the heading `Today`.
@@ -28,7 +28,7 @@ Preconditions: start with an empty database for the first step, then create two 
 - **Cancel a delete.** Open the same menu, run `$V ab find role menuitem click --name Delete`, wait for `[role=alertdialog]`, then `$V ab find role button click --name Cancel`. The count is unchanged.
 - **Delete.** Repeat, but choose `Continue`. `Chat deleted successfully` appears, the count drops by one, and `$V db` has no messages with that `chatId`. If the deleted chat was open, the app returns to `/`.
 - **Delete while a reply is pending.** In a fresh `$V launch --webgpu` session, send a first message and wait for `Hmm...`. Open the sidebar and delete the new `Untitled` chat. Capture proof before deletion and after reloading `/`; the chat and its user message are gone, and no assistant message is saved for that chat. With `$V launch --gpu`, also check that a reply that was already streaming does not reappear after deletion.
-- **Delete all.** Run `$V ab find role button click --name "Delete All"`, wait for `[role=alertdialog]`, then `$V ab click '[role=alertdialog] button:last-child'`. The page reloads and shows the empty message. `$V db` has no chats or messages.
+- **Delete all.** Run `$V ab find role button click --name "Delete All"`, wait for `[role=alertdialog]`, then `$V ab click '[role=alertdialog] button:last-child'`. Wait for the page to return to `/` with the sidebar collapsed, then reopen the sidebar and verify the empty message. `$V db` has no chats or messages.
 - **Proof.** Run `$V proof chat-history/listed`, `chat-history/renamed` and `chat-history/deleted`.
 
 ## Gotchas
