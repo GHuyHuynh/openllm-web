@@ -7,7 +7,7 @@ A user can edit a message they sent, which removes everything after it and asks 
 - `edit-send` replaces a message and gets a new reply.
 - `edit-cancel` closes the editor and changes nothing.
 - `edit-truncate` removes all messages after the edited one.
-- `copy-reply` copies a reply's text.
+- `copy-reply` copies a reply's text and Markdown without the internal error marker.
 
 ## How to get to it (user POV)
 
@@ -26,7 +26,7 @@ For the remaining steps, use plain `$V launch`. Send `First question` and `Secon
 - **Cancel.** Run `$V ab fill '[data-testid=message-editor]' 'Discard me'` and `$V ab press Escape`. The message still reads `First question`. Repeat with `$V ab find role button click --name Cancel`.
 - **Edit and send.** Open the editor again, fill `Edited question`, and run `$V ab click '[data-testid=message-editor-send-button]'`. Wait with `$V ab wait --fn 'document.querySelectorAll("[data-testid=message-user]").length === 1 && document.querySelectorAll("[data-testid=message-assistant]").length === 1'`. Only `Edited question` and one new reply remain.
 - **Confirm storage.** Reload. The screen is the same, and `$V db` has exactly two messages for the chat, with no `First question` or `Second question`.
-- **Copy.** Run `$V ab find first '[data-testid=message-assistant] button' click`, then `$V ab wait --text 'Copied to clipboard!' --timeout 4000`.
+- **Copy.** In plain `launch`, wait for `Service Error` and save `$V proof message-actions/before-copy`. Run `$V ab find first '[data-testid=message-assistant] button' click`, then `$V ab wait --text 'Copied to clipboard!' --timeout 4000`. Click `[data-testid=multimodal-input]`, paste with `$V ab press Control+v` (Command+V on macOS), and inspect with `$V ab get value '[data-testid=multimodal-input]'`. The text starts with `**Service Error**`, includes the WebGPU error and the Markdown suggestions, and contains no `[ERROR_MESSAGE]`. Save `$V proof message-actions/after-paste`.
 - **Proof.** Run `$V proof message-actions/before-edit` and `$V proof message-actions/after-edit`.
 
 ## Gotchas
