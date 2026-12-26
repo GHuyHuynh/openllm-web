@@ -17,14 +17,14 @@ The `Llama 3.2 1B` button in the header opens a card that tells the user which m
 Preconditions: `$V launch`, on `/`.
 
 - **Open.** Run `$V ab click '[data-testid=model-selector]'` and `$V ab wait --text 'Model Information'`. The card lists Maker, Size, Type, Quantization, Inference, Source and License.
-- **Build.** Run `$V ab get text '[role=menu]'`. With no adapter, or with `--webgpu` or `--gpu`, Quantization reads `4-bit weights, 32-bit activations (q4f32_1)`.
-- **Source.** Run `$V ab get attr '[role=menu] a' href`. It is `https://huggingface.co/mlc-ai/Llama-3.2-1B-Instruct-q4f32_1-MLC`, the same build as Quantization.
+- **Build.** Run `$V ab get text '[role=menu]'`. With no adapter or one without `shader-f16`, Quantization reads `4-bit weights, 32-bit activations (q4f32_1)`. An adapter with `shader-f16` should show `4-bit weights, 16-bit activations (q4f16_1)` instead; launch mode alone does not decide the build.
+- **Source.** Run `$V ab get attr '[role=menu] a' href`. It points to the same build as Quantization, for example `https://huggingface.co/mlc-ai/Llama-3.2-1B-Instruct-q4f32_1-MLC`.
 - **Proof.** Run `$V proof model-card/open` while the card is open.
-- **Close.** Run `$V ab press Escape`. `$V ab get count '[role=menu]'` prints `0`.
+- **Close.** Run `$V ab press Escape`, then `$V ab wait --fn '!document.querySelector("[role=menu]")'` before checking that `$V ab get count '[role=menu]'` prints `0`.
 
 ## Gotchas
 
 - The card offers no choice of model. It is information only.
-- The `q4f16_1` build appears only on a GPU with `shader-f16`. Neither the software GPU nor the maintainer's GPU in Chrome has it, so report that variant as not reached.
+- If the browser's adapter does not expose `shader-f16`, report `q4f16_1` as not reached.
 - The card first renders with `q4f16_1` and corrects itself once the GPU check finishes. Wait for the text you expect.
 - While the card is open the rest of the page ignores clicks. Close it before the next step.

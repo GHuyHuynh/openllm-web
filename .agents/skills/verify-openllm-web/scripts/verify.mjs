@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stripVTControlCharacters } from 'node:util';
 
 const ROOT = path.resolve(
   path.dirname(fs.realpathSync(fileURLToPath(import.meta.url))),
@@ -184,9 +185,8 @@ function sourceFiles(dir) {
 
 /**
  * Make Vite finish optimizing dependencies before any browser connects.
- * index.html loads main.tsx with ?v=..., which Vite marks immutable. A browser
- * that loads it during optimization caches dependency URLs that soon return
- * 504, and then shows a blank page that reloading does not fix.
+ * Browsers connecting during optimization can receive stale dependency URLs
+ * that return 504 and leave the page blank.
  */
 async function warm(base) {
   const urls = sourceFiles(path.join(ROOT, 'src')).map(
@@ -255,8 +255,10 @@ async function launch(flags) {
 
   try {
     const deadline = Date.now() + 20_000;
-    // "already in use" contains "ready in", so match the duration too.
-    while (!/ready in \d/.test(fs.readFileSync(LOG, 'utf8'))) {
+    // Match the duration, not "already in use", even in colorized Vite output.
+    while (
+      !/ready in \d/.test(stripVTControlCharacters(fs.readFileSync(LOG, 'utf8')))
+    ) {
       if (!alive(child.pid))
         throw new Error(fs.readFileSync(LOG, 'utf8').trim());
       if (Date.now() > deadline) throw new Error('Vite did not start in 20 s');
