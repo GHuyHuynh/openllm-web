@@ -5,6 +5,7 @@ import type {
 } from '@mlc-ai/web-llm';
 import { ChatSDKError } from '@/lib/errors';
 import { getEngine, hasWebGPU } from './webllm-engine';
+import { reserveInference } from './webllm-inference-priority';
 
 type StreamingCallbacks = {
   onStreamingUpdate?: (messageId: string, content: string) => void;
@@ -50,8 +51,25 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
   async sendMessages(
     options: SendMessagesOptions
   ): Promise<ReadableStream<UIMessageChunk>> {
+    options.abortSignal?.throwIfAborted();
+    // Stop can close the UI stream before the worker has cleaned up.
+    const finish = reserveInference();
+    try {
+      return await this.startStream({ options, finish });
+    } catch (error) {
+      finish();
+      throw error;
+    }
+  }
+
+  private async startStream({
+    options,
+    finish,
+  }: {
+    options: SendMessagesOptions;
+    finish: () => void;
+  }): Promise<ReadableStream<UIMessageChunk>> {
     const signal = options.abortSignal;
-    signal?.throwIfAborted();
     const available = await hasWebGPU();
     signal?.throwIfAborted();
     if (!available) {
@@ -142,6 +160,7 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
           // Keep the turn until an aborted iterator has released the worker lock.
           if (cancellation) await cancellation.catch(() => {});
           releaseTurn();
+          finish();
           if (!cancellation) {
             onStreamingEnd?.();
             controller.close();
