@@ -19,7 +19,20 @@ Every chat is listed in the sidebar, newest first and grouped by date. A user ca
 
 ## Driving it with verify.mjs
 
-Preconditions: start with an empty database for the first step, then create two chats as in [Send a message](./send-message.md), using `New` between them. Reopen the desktop sidebar before interacting with it after a reload.
+Preconditions: start with an empty database for the first step, then create two chats as in [Send a message](./send-message.md), using `New` between them.
+
+After a reload, reopen the desktop sidebar. Before clicking a chat's **More** button, wait until the sidebar has stopped sliding and the button's center is clickable, not just present in the DOM. For the first chat used in **Rename**, run:
+
+```bash
+$V ab wait --fn '(() => {
+  const button = document.querySelector("li:has(a[href^=\"/chat/\"]) button");
+  if (!button) return false;
+  const { x, y, width, height } = button.getBoundingClientRect();
+  const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+  return button.contains(hit) && !button.closest("[data-slot=sidebar-container]")
+    ?.getAnimations().some(animation => animation.playState === "running");
+})()'
+```
 
 - **Empty list.** Run `$V ab click '[data-testid=sidebar-toggle-button]'`. The sidebar reads `Your conversations will appear here once you start chatting!`
 - **List.** With two chats, `$V ab get count 'a[href^="/chat/"]'` prints `2`, under the heading `Today`.
