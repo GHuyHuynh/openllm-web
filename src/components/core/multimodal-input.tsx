@@ -46,6 +46,7 @@ function PureMultimodalInput({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const { width } = useWindowSize();
   const location = useLocation();
+  const hasText = input.trim().length > 0;
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -60,6 +61,8 @@ function PureMultimodalInput({
   };
 
   const submitForm = useCallback(() => {
+    if (!hasText) return;
+
     const userMessage: ChatMessage = {
       id: uuidv4(),
       role: 'user',
@@ -80,7 +83,7 @@ function PureMultimodalInput({
     if (width && width > 768) {
       textareaRef.current?.focus();
     }
-  }, [sendMessage, setInput, width, input]);
+  }, [sendMessage, setInput, width, input, hasText]);
 
   const { isAtBottom, scrollToBottom } = useScrollToBottom();
 
@@ -150,7 +153,7 @@ function PureMultimodalInput({
             event.key === 'Enter' &&
             !event.shiftKey &&
             !event.nativeEvent.isComposing &&
-            input.trim()
+            hasText
           ) {
             event.preventDefault();
 
@@ -167,7 +170,7 @@ function PureMultimodalInput({
         {status === 'submitted' || status === 'streaming' ? (
           <StopButton stop={stop} />
         ) : (
-          <SendButton input={input} submitForm={submitForm} />
+          <SendButton disabled={!hasText} submitForm={submitForm} />
         )}
       </div>
     </div>
@@ -201,12 +204,12 @@ function PureStopButton({ stop }: { stop: () => void }) {
 
 const StopButton = memo(PureStopButton);
 
-function PureSendButton({
+function SendButton({
   submitForm,
-  input,
+  disabled,
 }: {
   submitForm: () => void;
-  input: string;
+  disabled: boolean;
 }) {
   return (
     <Button
@@ -216,14 +219,9 @@ function PureSendButton({
         event.preventDefault();
         submitForm();
       }}
-      disabled={!input || input.length === 0}
+      disabled={disabled}
     >
       <ArrowUpIcon size={14} />
     </Button>
   );
 }
-
-const SendButton = memo(PureSendButton, (prevProps, nextProps) => {
-  if (prevProps.input !== nextProps.input) return false;
-  return true;
-});

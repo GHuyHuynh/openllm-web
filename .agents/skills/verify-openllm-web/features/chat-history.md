@@ -23,12 +23,13 @@ Preconditions: start with an empty database for the first step, then create two 
 
 - **Empty list.** Run `$V ab click '[data-testid=sidebar-toggle-button]'`. The sidebar reads `Your conversations will appear here once you start chatting!`
 - **List.** With two chats, `$V ab get count 'a[href^="/chat/"]'` prints `2`, under the heading `Today`.
+- **Desktop sidebar keyboard focus.** With a saved chat, open `/` at 1280×800 with the sidebar closed. Tab reaches the visible sidebar toggle without visiting sidebar controls. Activate the toggle with Enter, then use Shift+Tab to reach `Delete All`, the saved chat's `More` button and chat link, the new-chat button, and the `OpenLLM` link. Tab back to the toggle and close the sidebar with Enter. Tab and Shift+Tab skip the closed sidebar, including its saved-chat controls, and the toggle still works. Save focus proof before opening, while open, and after closing.
 - **Open.** Run `$V ab find nth 1 'a[href^="/chat/"]' click`. The URL and messages change to the older chat. Reload; they stay.
 - **Rename.** Run `$V ab find first 'li:has(a[href^="/chat/"]) button' click`, `$V ab find role menuitem click --name Rename`, `$V ab fill 'input[placeholder=Untitled]' 'Renamed chat'`, `$V ab press Enter`. The sidebar shows `Renamed chat`. Open that chat; the tab title becomes `Renamed chat · OpenLLM`. Reload; both stay, and `$V db` has the new title.
-- **Cancel a delete.** Open the same menu, run `$V ab find role menuitem click --name Delete`, wait for `[role=alertdialog]`, then `$V ab find role button click --name Cancel`. The count is unchanged.
-- **Delete.** Repeat, but choose `Continue`. `Chat deleted successfully` appears, the count drops by one, and `$V db` has no messages with that `chatId`. If the deleted chat was open, the app returns to `/`.
+- **Cancel a delete.** Open the same menu, run `$V ab find role menuitem click --name Delete`, and wait for `[role=alertdialog]`. The dialog says it will permanently delete the selected chat from this browser. Run `$V ab find role button click --name Cancel`. The count is unchanged and `$V db` still has both chats and their messages.
+- **Delete.** Repeat, but choose `Continue`. `Chat deleted successfully` appears and the count drops by one. If the deleted chat was open, the app returns to `/`. Reload and check that the other chat and its messages remain and `$V db` has no messages with the deleted `chatId`.
 - **Delete while a reply is pending.** In a fresh `$V launch --webgpu` session, send a first message and wait for `Hmm...`. Open the sidebar and delete the new `Untitled` chat. Capture proof before deletion and after reloading `/`; the chat and its user message are gone, and no assistant message is saved for that chat. With `$V launch --gpu`, also check that a reply that was already streaming does not reappear after deletion.
-- **Delete all.** Run `$V ab find role button click --name "Delete All"`, wait for `[role=alertdialog]`, then `$V ab click '[role=alertdialog] button:last-child'`. The page reloads and shows the empty message. `$V db` has no chats or messages.
+- **Delete all.** Run `$V ab find role button click --name "Delete All"` and wait for `[role=alertdialog]`. The dialog says it will permanently delete all chat history from this browser. Choose `Cancel` and verify the remaining chat and its messages are unchanged. Open the dialog again, then run `$V ab click '[role=alertdialog] button:last-child'`. The page reloads and shows the empty message. `$V db` has no chats or messages.
 - **Proof.** Run `$V proof chat-history/listed`, `chat-history/renamed` and `chat-history/deleted`.
 
 ## Gotchas
@@ -36,5 +37,5 @@ Preconditions: start with an empty database for the first step, then create two 
 - The page reloads after `Delete All`, so its success toast can vanish. Assert the empty sidebar and the database instead.
 - Two buttons are named `Delete All` while the dialog is open. Scope the click to `[role=alertdialog]`.
 - Leaving the rename box saves the text, the same as Enter. There is no cancel.
-- The dialogs say data is removed "from our servers". There are no servers; that is only wording.
+- Both confirmations refer to this browser because chats are stored and deleted locally.
 - The `Yesterday` and older groups need chats with old dates. No user action creates them in one run, so report them as not reached.

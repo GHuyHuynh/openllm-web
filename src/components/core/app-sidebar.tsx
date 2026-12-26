@@ -123,8 +123,8 @@ export function AppSidebar() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete All Chat History?</AlertDialogTitle>
             <AlertDialogDescription>
-              This action cannot be undone. This will permanently delete all
-              your chat conversations and remove them from our servers.
+              This will permanently delete all chat history from this browser.
+              This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

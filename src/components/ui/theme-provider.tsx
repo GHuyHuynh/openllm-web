@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import {
   ThemeProviderContext,
   themeSchema,
@@ -10,6 +10,20 @@ type ThemeProviderProps = {
   defaultTheme?: Theme;
   storageKey?: string;
 };
+
+const systemThemeQuery = '(prefers-color-scheme: dark)';
+
+function getSystemTheme() {
+  return window.matchMedia(systemThemeQuery).matches ? 'dark' : 'light';
+}
+
+function subscribeToSystemTheme(onChange: () => void) {
+  const media = window.matchMedia(systemThemeQuery);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+const subscribeToExplicitTheme = () => () => {};
 
 export function ThemeProvider({
   children,
@@ -23,26 +37,20 @@ export function ThemeProvider({
       defaultTheme
   );
 
-  useEffect(() => {
+  const resolvedTheme = useSyncExternalStore(
+    theme === 'system' ? subscribeToSystemTheme : subscribeToExplicitTheme,
+    () => (theme === 'system' ? getSystemTheme() : theme)
+  );
+
+  useLayoutEffect(() => {
     const root = window.document.documentElement;
-
     root.classList.remove('light', 'dark');
-
-    if (theme === 'system') {
-      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
-        .matches
-        ? 'dark'
-        : 'light';
-
-      root.classList.add(systemTheme);
-      return;
-    }
-
-    root.classList.add(theme);
-  }, [theme]);
+    root.classList.add(resolvedTheme);
+  }, [resolvedTheme]);
 
   const value = {
     theme,
+    resolvedTheme,
     setTheme: (theme: Theme) => {
       localStorage.setItem(storageKey, theme);
       setTheme(theme);

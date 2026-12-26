@@ -15,7 +15,7 @@ export function CodeBlock({
   children,
   ...props
 }: CodeBlockProps) {
-  const { theme } = useTheme();
+  const { resolvedTheme } = useTheme();
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -30,13 +30,6 @@ export function CodeBlock({
   };
 
   const language = /language-(\w+)/.exec(className)?.[1] ?? '';
-
-  const resolvedTheme =
-    theme === 'system'
-      ? window.matchMedia('(prefers-color-scheme: dark)').matches
-        ? 'dark'
-        : 'light'
-      : theme;
 
   return (
     <div className="not-prose flex flex-col min-w-0">
