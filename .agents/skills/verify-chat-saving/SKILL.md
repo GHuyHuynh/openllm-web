@@ -48,7 +48,7 @@ Read every result with the pstack `/statechart` skill: a violation as its shorte
 
 ## What is covered
 
-Sync commit: `e54938459621bec46a8ad4af5317e6adf9612f6f`
+Sync commit: `deaa6a6ec118b7363bf8a9c853e12a8df228b0da`
 
 | Code                                      | Functions                                                                                                                            | Steps in the model                                                                                                           |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -92,7 +92,7 @@ The variants `fix-atomic-edit`, `fix-refuse-deleted-chat` and `fix-report-after-
 ## After a change
 
 1. Run the check. Exit 0 means that no covered function changed: you are done.
-2. On `STALE`, read the change: `git diff e54938459621bec46a8ad4af5317e6adf9612f6f -- <file>` for each file listed.
+2. On `STALE`, read the change: `git diff deaa6a6ec118b7363bf8a9c853e12a8df228b0da -- <file>` for each file listed.
 3. Find the step for each changed function in the table above, and update `ChatSaving.tla` from the code, before you look at any result. Code between two `await`s is one step. Starting a transaction and getting its result are two steps. If the change has no effect on the model (a new log line, a toast text), leave the model alone.
 4. Run the check again. The exit code stays 3 until step 6, so read the verdict of each run.
 5. A `FAIL` is a bug or a modeling error: see below. `NOT FOUND` means that your change fixed a known bug: change that run to `expect: 'pass'` in `RUNS`, drop its `fails`, and remove its row above. If you removed or replaced a guard on purpose, replace its `break-` run with one that removes the new guard, and see it `CAUGHT`.

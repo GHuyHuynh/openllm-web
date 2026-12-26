@@ -1,7 +1,9 @@
 import type { InitProgressReport, WebWorkerMLCEngine } from '@mlc-ai/web-llm';
+import type { ContextTokenizer } from './webllm-context-tokens';
 
 export const WEBLLM_MODEL_F16 = 'Llama-3.2-1B-Instruct-q4f16_1-MLC';
 export const WEBLLM_MODEL_F32 = 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
+export const WEBLLM_CONTEXT_LIMIT = 4_096;
 
 export type DefaultModelId = typeof WEBLLM_MODEL_F16 | typeof WEBLLM_MODEL_F32;
 
@@ -30,6 +32,17 @@ type ProgressListener = (report: InitProgressReport) => void;
 
 const listeners = new Set<ProgressListener>();
 const engines = new Map<string, Promise<WebWorkerMLCEngine>>();
+const readyListeners = new Set<() => void>();
+let loadedDefaultTokenizer: ContextTokenizer | undefined;
+
+export function getLoadedDefaultTokenizer() {
+  return loadedDefaultTokenizer;
+}
+
+export function subscribeToLoadedTokenizer(listener: () => void) {
+  readyListeners.add(listener);
+  return () => readyListeners.delete(listener);
+}
 
 export function onEngineProgress(listener: ProgressListener): () => void {
   listeners.add(listener);
@@ -37,7 +50,17 @@ export function onEngineProgress(listener: ProgressListener): () => void {
 }
 
 export async function getEngine(modelId?: string): Promise<WebWorkerMLCEngine> {
-  const id = modelId ?? (await pickDefaultModel());
+  if (modelId !== undefined) return loadEngine(modelId);
+  const id = await pickDefaultModel();
+  const loaded = await loadEngine(id);
+  if (!loadedDefaultTokenizer) {
+    loadedDefaultTokenizer = async text => (await loaded.tokenize(text)).length;
+    readyListeners.forEach(listener => listener());
+  }
+  return loaded;
+}
+
+function loadEngine(id: string): Promise<WebWorkerMLCEngine> {
   let engine = engines.get(id);
   if (!engine) {
     const worker = new Worker(new URL('./webllm-worker.ts', import.meta.url), {

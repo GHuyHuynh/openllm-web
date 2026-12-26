@@ -1,4 +1,6 @@
 import { useWindowSize } from 'usehooks-ts';
+import { ContextSelector } from '@/components/core/context-selector';
+import type { ChatMessage } from '@/lib/types';
 import { ModelSelector } from '@/components/core/model-selector';
 import { SidebarToggle } from '@/components/core/sidebar-toggle';
 import { Button } from '@/components/ui/button';
@@ -13,39 +15,65 @@ import {
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { useNavigate } from 'react-router';
 import { NavigationMenu } from '@/components/core/navigation-menu';
+import { cn } from '@/lib/utils';
 
 interface ChatHeaderProps {
   isReadonly: boolean;
+  contextMessages: ChatMessage[];
 }
 
-function PureChatHeader({ isReadonly }: ChatHeaderProps) {
+function PureChatHeader({ isReadonly, contextMessages }: ChatHeaderProps) {
   const { open } = useSidebar();
   const navigate = useNavigate();
   const { width: windowWidth } = useWindowSize();
+  const hasContext = !isReadonly && contextMessages.length > 0;
 
   return (
-    <header className="flex sticky top-0 bg-background py-1.5 items-center px-2 md:px-2 gap-2">
-      <SidebarToggle />
+    <header
+      className={cn(
+        'flex sticky top-0 z-10 bg-background py-1.5 items-center px-2 gap-2',
+        hasContext && 'max-sm:gap-1'
+      )}
+    >
+      <SidebarToggle
+        className={hasContext ? 'max-sm:has-[>svg]:px-2' : undefined}
+      />
 
       {(!open || windowWidth < 768) && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               variant="outline"
-              className="order-2 md:order-1 md:px-2 px-2 md:h-fit ml-auto md:ml-0"
+              className={cn(
+                'order-2 md:order-1 px-2 md:h-fit ml-auto md:ml-0',
+                hasContext && 'max-sm:has-[>svg]:px-2'
+              )}
               onClick={() => {
                 navigate('/');
               }}
             >
               <PlusIcon />
-              <span className="md:sr-only">New</span>
+              <span className={cn('md:sr-only', hasContext && 'max-sm:sr-only')}>
+                New
+              </span>
             </Button>
           </TooltipTrigger>
           <TooltipContent>New Chat</TooltipContent>
         </Tooltip>
       )}
 
-      {!isReadonly && <ModelSelector className="order-1 md:order-2" />}
+      {!isReadonly && (
+        <div className="order-1 flex items-center gap-1 sm:gap-2 md:order-2">
+          <ModelSelector
+            className={
+              hasContext ? 'max-sm:gap-1.5 max-sm:px-2 max-sm:text-xs' : undefined
+            }
+          />
+          {hasContext && (
+            <ContextSelector messages={contextMessages} />
+          )}
+        </div>
+      )}
 
       <NavigationMenu />
 
@@ -54,9 +82,4 @@ function PureChatHeader({ isReadonly }: ChatHeaderProps) {
   );
 }
 
-export const ChatHeader = memo(
-  PureChatHeader,
-  (prevProps: ChatHeaderProps, nextProps: ChatHeaderProps) => {
-    return prevProps.isReadonly === nextProps.isReadonly;
-  }
-);
+export const ChatHeader = memo(PureChatHeader);
