@@ -7,7 +7,7 @@ A user can edit a message they sent, which removes everything after it and asks 
 - `edit-send` replaces a message and gets a new reply.
 - `edit-cancel` closes the editor and changes nothing.
 - `edit-truncate` removes all messages after the edited one.
-- `copy-reply` copies a reply's text.
+- `copy-reply` copies a reply's text and Markdown without the internal error marker.
 - `copy-code` copies just the text in a language-tagged fenced code block.
 
 ## How to get to it (user POV)
@@ -27,7 +27,7 @@ For the remaining steps, use plain `$V launch`. Send `First question` and `Secon
 - **Cancel.** Run `$V ab fill '[data-testid=message-editor]' 'Discard me'` and `$V ab press Escape`. The message still reads `First question`. Repeat with `$V ab find role button click --name Cancel`.
 - **Edit and send.** Open the editor again, fill `Edited question`, and run `$V ab click '[data-testid=message-editor-send-button]'`. Wait with `$V ab wait --fn 'document.querySelectorAll("[data-testid=message-user]").length === 1 && document.querySelectorAll("[data-testid=message-assistant]").length === 1'`. Only `Edited question` and one new reply remain.
 - **Confirm storage.** Reload. The screen is the same, and `$V db` has exactly two messages for the chat, with no `First question` or `Second question`.
-- **Copy reply.** On the plain-text Service Error reply, run `$V ab find first '[data-testid=message-assistant] button' click`, then `$V ab wait --text 'Copied to clipboard!' --timeout 4000`. To check the stored clipboard text too, click the empty composer, paste (`$V ab press Control+v` on Linux), and read it with `$V ab get value '[data-testid=multimodal-input]'`. Clear the composer without sending.
+- **Copy reply.** In plain `launch`, wait for `Service Error` and save `$V proof message-actions/before-copy`. Run `$V ab find first '[data-testid=message-assistant] button' click`, then `$V ab wait --text 'Copied to clipboard!' --timeout 4000`. Click `[data-testid=multimodal-input]`, paste with `$V ab press Control+v` (Command+V on macOS), and inspect with `$V ab get value '[data-testid=multimodal-input]'`. The text starts with `**Service Error**`, includes the WebGPU error and the Markdown suggestions, and contains no `[ERROR_MESSAGE]`. Save `$V proof message-actions/after-paste`. Clear the composer without sending.
 - **Copy code.** Send a fenced snippet yourself so no GPU is needed: `$V ab fill '[data-testid=multimodal-input]' $'```js\nconsole.log(42);\n```'`, then press Enter. Once the reply is done, hover `[data-testid=message-user] [data-testid=message-content] code` and click `[data-testid=message-user] [data-testid=message-content] button`. Paste into the empty composer as above: it should contain only `console.log(42);`. Clear the draft afterwards.
 - **Proof.** Run `$V proof message-actions/before-edit` and `$V proof message-actions/after-edit`.
 

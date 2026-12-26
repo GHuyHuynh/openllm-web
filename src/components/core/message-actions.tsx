@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/tooltip';
 import { memo } from 'react';
 import { toast } from 'sonner';
+import { getDisplayText } from '@/lib/error-reply';
 import type { ChatMessage } from '@/lib/types';
 
 export function PureMessageActions({
@@ -35,7 +36,7 @@ export function PureMessageActions({
               onClick={async () => {
                 const textFromParts = message.parts
                   ?.filter(part => part.type === 'text')
-                  .map(part => part.text)
+                  .map(part => getDisplayText(part.text))
                   .join('\n')
                   .trim();
 

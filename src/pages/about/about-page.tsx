@@ -1,5 +1,5 @@
 import { SparklesIcon, GitIcon } from '@/components/ui/icons';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { HoverEffect } from '@/components/ui/hover-effect';
 import { ArrowLeft } from 'lucide-react';
@@ -17,7 +17,7 @@ const data = {
   preheading: 'OpenLLM',
   heading: 'Make access to AI Free and Open',
   description:
-    'We created OpenLLM to make access to AI Free and Open for everyone. By hosting open source models at Dalhousie University, Halifax, Nova Scotia, Canada, we are able to provide a free and open access to AI for everyone.',
+    'We created OpenLLM to make AI free and open to everyone. The model runs directly in your browser on your device, not on a remote server.',
   button: {
     text: 'Contact Us',
     url: '/contact',
@@ -116,9 +116,7 @@ export function AboutPage() {
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-3 pb-12">
               <Button size="lg" asChild>
-                <a onClick={() => navigate(data.button.url)}>
-                  {data.button.text}
-                </a>
+                <Link to={data.button.url}>{data.button.text}</Link>
               </Button>
               <Button size="lg" variant="outline" asChild>
                 <a

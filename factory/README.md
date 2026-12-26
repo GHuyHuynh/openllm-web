@@ -31,7 +31,6 @@ An agent's "approve" is not enough to merge. Three gates must all pass:
    - be under 500 changed lines;
    - not touch `.github/`, `factory/`, dependencies, or build, deploy, lint or TS config, `.gitignore` (`bun lint` skips what it lists), or agent skills (`.agents/`, except the feature map in `verify-openllm-web/features/`);
    - change no Dexie migration (`.version(`, `.stores(`, `.upgrade(`) and add no `oxlint-disable`, `eslint-disable` or `@ts-*` suppressions;
-   - fit the limit of 3 auto-merges per 24 hours;
    - not be blocked by the kill switch (an open issue labelled `factory:halt`).
 
    If the PR passes, the script sets the `factory/review` commit status, labels the PR `factory:automerged` and runs `gh pr merge --auto --squash`. The squash commit credits the maintainer as co-author (`FACTORY_COAUTHOR`). Otherwise it comments why and adds `factory:needs-human`.

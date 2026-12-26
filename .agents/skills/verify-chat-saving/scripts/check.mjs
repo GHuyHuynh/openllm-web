@@ -187,38 +187,35 @@ function git(...args) {
 }
 
 /** The text of each named declaration, without comments or formatting. */
-function declarations(ts, file, text) {
-  const source = ts.createSourceFile(
-    file,
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-    file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
+async function declarations(api, is, file, text) {
+  const { sourceFile: source } = await api.createSourceFile(
+    path.join(ROOT, file),
+    text
   );
-  const printer = ts.createPrinter({ removeComments: true });
-  const found = new Map();
+  const nodes = new Map();
   const visit = node => {
     const named =
-      ts.isFunctionDeclaration(node) ||
-      ts.isVariableDeclaration(node) ||
-      ts.isMethodDeclaration(node);
-    if (named && node.name && !found.has(node.name.getText(source))) {
-      found.set(
-        node.name.getText(source),
-        printer
-          .printNode(ts.EmitHint.Unspecified, node, source)
-          .replace(/\s+/g, ' ')
-      );
-    }
-    ts.forEachChild(node, visit);
+      is.isFunctionDeclaration(node) ||
+      is.isVariableDeclaration(node) ||
+      is.isMethodDeclaration(node);
+    const name = named && node.name?.getText(source);
+    if (name && !nodes.has(name)) nodes.set(name, node);
+    node.forEachChild(visit);
   };
   visit(source);
+  const found = new Map();
+  for (const [name, node] of nodes) {
+    const printed = await api.printer.printNode(node);
+    found.set(name, printed.replace(/\s+/g, ' '));
+  }
   return found;
 }
 
 /** Problems that mean the model needs another look, one line each. */
 async function staleness() {
-  const { default: ts } = await import('typescript');
+  // The sync API needs Node; the async one also runs on Bun.
+  const { API } = await import('typescript/async');
+  const is = await import('typescript/ast/is');
   const skill = fs.readFileSync(path.join(SKILL, 'SKILL.md'), 'utf8');
   const sync = skill.match(/^Sync commit: `([0-9a-f]{40})`$/m)?.[1];
   if (!sync) fail('SKILL.md has no "Sync commit: `<full hash>`" line');
@@ -233,15 +230,22 @@ async function staleness() {
   }));
   if (!covered.length) fail('SKILL.md has no coverage table');
 
+  const api = new API({ cwd: ROOT });
   const problems = [];
   for (const { file, names } of covered) {
     const full = path.join(ROOT, file);
-    const now = declarations(
-      ts,
+    const now = await declarations(
+      api,
+      is,
       file,
       fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : ''
     );
-    const then = declarations(ts, file, git('show', `${sync}:${file}`) ?? '');
+    const then = await declarations(
+      api,
+      is,
+      file,
+      git('show', `${sync}:${file}`) ?? ''
+    );
     for (const name of names) {
       if (!then.has(name))
         problems.push(`${file}: no \`${name}\` at the sync commit`);
@@ -250,6 +254,8 @@ async function staleness() {
         problems.push(`${file}: \`${name}\` changed`);
     }
   }
+
+  await api.close();
 
   // New code that touches what the model guards.
   const touches =

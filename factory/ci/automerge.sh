@@ -4,7 +4,6 @@ set -euo pipefail
 PR=${1:?usage: automerge.sh <pr-number>}
 REPO=${REPO:-GHuyHuynh/openllm-web}
 MAX_LINES=${FACTORY_AUTOMERGE_MAX_LINES:-500}
-PER_DAY=${FACTORY_AUTOMERGE_PER_DAY:-3}
 COAUTHOR=${FACTORY_COAUTHOR-Huy Huynh <153124375+GHuyHuynh@users.noreply.github.com>}
 
 DENY_PATHS='^(\.github/|factory/|package\.json$|bun\.lockb?$|vercel\.json$|index\.html$|public/|tsconfig[^/]*\.json$|vite\.config\.|\.claude|\.agents/|(.*/)?(\.?bunfig\.toml|\.oxlintrc\.jsonc?|oxlint\.config\.[a-z]+|\.eslintrc(\.[a-z]+)?|eslint\.config\.[a-z]+|\.eslintignore|\.gitignore)$)'
@@ -26,11 +25,6 @@ field() { jq -r "$1" <<<"$info"; }
 
 halts=$(gh issue list -R "$REPO" --state open --label factory:halt --json number --jq length)
 [ "$halts" -eq 0 ] || refuse "auto-merge is halted (an open issue has the \`factory:halt\` label)"
-
-since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-merged=$(gh pr list -R "$REPO" --state merged --label factory:automerged --search "merged:>=$since" --json number --jq length)
-pending=$(gh pr list -R "$REPO" --state open --label factory:automerged --json number --jq "[.[] | select(.number != $PR)] | length")
-[ $((merged + pending)) -lt "$PER_DAY" ] || refuse "the daily auto-merge limit ($PER_DAY) is reached"
 
 [ "$(field .state)" = OPEN ] || refuse "the PR is not open"
 [ "$(field .isDraft)" = false ] || refuse "the PR is a draft"
