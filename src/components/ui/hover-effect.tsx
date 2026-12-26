@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
-import { GithubIcon, LinkedinIcon } from 'lucide-react';
+import { GithubIcon, LinkedinIcon } from '@/components/ui/icons';
 
 export const HoverEffect = ({
   items,

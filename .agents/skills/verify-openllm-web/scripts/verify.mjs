@@ -236,7 +236,16 @@ async function launch(flags) {
   const log = fs.openSync(LOG, 'w');
   const child = spawn(
     process.execPath,
-    [vite, '--host', '127.0.0.1', '--port', String(PORT), '--strictPort'],
+    [
+      vite,
+      '--host',
+      '127.0.0.1',
+      '--port',
+      String(PORT),
+      '--strictPort',
+      // Vite allows one dev server per project; ours runs beside the user's.
+      '--bypass-lock',
+    ],
     { cwd: ROOT, detached: true, stdio: ['ignore', log, log] }
   );
   child.unref();
