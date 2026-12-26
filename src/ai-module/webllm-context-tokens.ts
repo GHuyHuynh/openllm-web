@@ -1,52 +1,11 @@
-import type { DefaultModelId } from './webllm-engine';
-import type { ContextTokenRequest } from './webllm-context-worker';
 import { getPendingInference } from './webllm-inference-priority';
 
-type ContextTokenizer = (text: string) => Promise<number>;
+export type ContextTokenizer = (text: string) => Promise<number>;
 const MAX_CACHED_TEXT_LENGTH = 64 * 1024;
 const cachesByTokenizer = new WeakMap<
   ContextTokenizer,
   { counts: Map<string, Promise<number>>; length: number }
 >();
-
-export function createContextTokenizer(modelId: DefaultModelId): ContextTokenizer {
-  let worker: Worker | undefined;
-  return async text => {
-    // Encoding is synchronous in WebLLM. A dedicated worker keeps even an
-    // already-dispatched count off the inference worker's queue.
-    const target = (worker ??= new Worker(
-      new URL('./webllm-context-worker.ts', import.meta.url),
-      { type: 'module' }
-    ));
-    return new Promise<number>((resolve, reject) => {
-      const { port1, port2 } = new MessageChannel();
-      const cleanUp = () => {
-        target.removeEventListener('error', onWorkerError);
-        port1.close();
-      };
-      const onWorkerError = () => {
-        cleanUp();
-        target.terminate();
-        worker = undefined;
-        reject(new Error('Context tokenizer worker failed'));
-      };
-      target.addEventListener('error', onWorkerError);
-      port1.onmessage = ({ data }: MessageEvent<unknown>) => {
-        cleanUp();
-        if (typeof data === 'number') resolve(data);
-        else reject(new Error('Context token count unavailable'));
-      };
-      const message: ContextTokenRequest = { modelId, text };
-      try {
-        target.postMessage(message, [port2]);
-      } catch (error) {
-        cleanUp();
-        port2.close();
-        reject(error);
-      }
-    });
-  };
-}
 
 async function waitForInference(signal: AbortSignal) {
   for (
@@ -76,6 +35,7 @@ export async function countContextTokens({
     cachesByTokenizer.set(tokenizer, cache);
   }
   const { counts } = cache;
+  // The model worker also does the counting, so count only while it is idle.
   // Let sends register first, and keep showing estimates through the reply.
   if (!counts.has(text)) await new Promise(resolve => setTimeout(resolve, 0));
   await waitForInference(signal);
@@ -104,7 +64,7 @@ export async function countContextTokens({
     });
   }
   const result = await count;
-  // A send may have started while the isolated count was in flight.
+  // A send may have started while the count was in flight.
   await waitForInference(signal);
   return result;
 }

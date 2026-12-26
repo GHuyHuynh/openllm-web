@@ -7,7 +7,7 @@ mock.module('../src/ai-module/webllm-engine', () => ({
 }));
 const { WebLLMChatTransport } =
   await import('../src/ai-module/webllm-transport.ts');
-const { countContextTokens, createContextTokenizer } =
+const { countContextTokens } =
   await import('../src/ai-module/webllm-context-tokens.ts');
 const { getChatSession } = await import('../src/hooks/use-chat-session.ts');
 
@@ -114,39 +114,41 @@ test('Context reuses unchanged text and evicts old text by size', async () => {
   expect(tokenizer).toHaveBeenCalledTimes(6);
 });
 
-test('a send can finish while an earlier count is still in the tokenizer worker', async () => {
-  const originalWorker = globalThis.Worker;
+test('a send does not wait for an earlier count, and later counts wait for it', async () => {
   const counting = Promise.withResolvers();
-  const inferenceTokenize = mock(() => new Promise(() => {}));
+  const finishReply = Promise.withResolvers();
+  const tokenizer = mock(text =>
+    text === 'Earlier count' ? counting.promise : Promise.resolve(1)
+  );
   globalThis.testWebLLMEngine = {
-    tokenize: inferenceTokenize,
-    chat: { completions: { async *create() { yield chunk('reply'); } } },
-  };
-  globalThis.Worker = class extends EventTarget {
-    constructor(url) {
-      super();
-      expect(url.pathname).toEndWith('/webllm-context-worker.ts');
-    }
-    postMessage({ text }, [port]) {
-      expect(text).toBe('Earlier count');
-      counting.resolve(port);
-    }
+    chat: {
+      completions: {
+        async *create() {
+          yield chunk('reply');
+          await finishReply.promise;
+        },
+      },
+    },
   };
   const signal = new AbortController().signal;
-  let port;
-  try {
-    const tokenizer = createContextTokenizer('Llama-3.2-1B-Instruct-q4f32_1-MLC');
-    const count = countContextTokens({ tokenizer, text: 'Earlier count', signal });
-    port = await counting.promise;
-    const reply = await Array.fromAsync(await send('later send'));
-    expect(reply).toContainEqual(expect.objectContaining({ type: 'text-delta', delta: 'reply' }));
-    expect(inferenceTokenize).not.toHaveBeenCalled();
-    port.postMessage(2);
-    expect(await count).toBe(2);
-  } finally {
-    port?.close();
-    globalThis.Worker = originalWorker;
-  }
+  const earlier = countContextTokens({ tokenizer, text: 'Earlier count', signal });
+  await Bun.sleep(5);
+  expect(tokenizer).toHaveBeenCalledTimes(1);
+
+  const reader = (await send('later send')).getReader();
+  let part;
+  do part = (await reader.read()).value;
+  while (part.type !== 'text-delta');
+  expect(part.delta).toBe('reply');
+
+  const later = countContextTokens({ tokenizer, text: 'Later count', signal });
+  counting.resolve(2);
+  await Bun.sleep(10);
+  expect(tokenizer).toHaveBeenCalledTimes(1);
+  finishReply.resolve();
+  while (!(await reader.read()).done);
+  expect(await earlier).toBe(2);
+  expect(await later).toBe(1);
 }, 3000);
 
 test('Context cache misses wait for starting and queued inference', async () => {

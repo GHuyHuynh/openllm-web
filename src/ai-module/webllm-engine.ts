@@ -1,5 +1,5 @@
 import type { InitProgressReport, WebWorkerMLCEngine } from '@mlc-ai/web-llm';
-import { createContextTokenizer } from './webllm-context-tokens';
+import type { ContextTokenizer } from './webllm-context-tokens';
 
 export const WEBLLM_MODEL_F16 = 'Llama-3.2-1B-Instruct-q4f16_1-MLC';
 export const WEBLLM_MODEL_F32 = 'Llama-3.2-1B-Instruct-q4f32_1-MLC';
@@ -33,7 +33,7 @@ type ProgressListener = (report: InitProgressReport) => void;
 const listeners = new Set<ProgressListener>();
 const engines = new Map<string, Promise<WebWorkerMLCEngine>>();
 const readyListeners = new Set<() => void>();
-let loadedDefaultTokenizer: ReturnType<typeof createContextTokenizer> | undefined;
+let loadedDefaultTokenizer: ContextTokenizer | undefined;
 
 export function getLoadedDefaultTokenizer() {
   return loadedDefaultTokenizer;
@@ -54,7 +54,7 @@ export async function getEngine(modelId?: string): Promise<WebWorkerMLCEngine> {
   const id = await pickDefaultModel();
   const loaded = await loadEngine(id);
   if (!loadedDefaultTokenizer) {
-    loadedDefaultTokenizer = createContextTokenizer(id);
+    loadedDefaultTokenizer = async text => (await loaded.tokenize(text)).length;
     readyListeners.forEach(listener => listener());
   }
   return loaded;
