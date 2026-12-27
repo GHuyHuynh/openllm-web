@@ -2,12 +2,57 @@ import { getPendingInference } from './webllm-inference-priority';
 
 export type ContextTokenizer = (text: string) => Promise<number>;
 const MAX_CACHED_TEXT_LENGTH = 64 * 1024;
+
+class LeastRecentlyUsedCounts {
+  private readonly counts = new Map<string, Promise<number>>();
+  private textLength = 0;
+
+  has(text: string) {
+    return this.counts.has(text);
+  }
+
+  use(text: string) {
+    const count = this.counts.get(text);
+    if (count) {
+      this.counts.delete(text);
+      this.counts.set(text, count);
+    }
+    return count;
+  }
+
+  addIfFits(text: string, count: Promise<number>) {
+    if (text.length > MAX_CACHED_TEXT_LENGTH) return;
+    this.evictUntilFits(text);
+    this.counts.set(text, count);
+    this.textLength += text.length;
+    void count.catch(() => {
+      if (this.counts.get(text) === count) this.remove(text);
+    });
+  }
+
+  private evictUntilFits(text: string) {
+    for (const leastRecentlyUsed of this.counts.keys()) {
+      if (this.textLength + text.length <= MAX_CACHED_TEXT_LENGTH) break;
+      this.remove(leastRecentlyUsed);
+    }
+  }
+
+  private remove(text: string) {
+    this.counts.delete(text);
+    this.textLength -= text.length;
+  }
+}
+
 const cachesByTokenizer = new WeakMap<
   ContextTokenizer,
-  { counts: Map<string, Promise<number>>; length: number }
+  LeastRecentlyUsedCounts
 >();
 
-async function waitForInference(signal: AbortSignal) {
+function letNewSendsReserveInference() {
+  return new Promise<void>(resolve => setTimeout(resolve, 0));
+}
+
+async function waitUntilInferenceIdle(signal: AbortSignal) {
   for (
     let pending = getPendingInference();
     pending;
@@ -31,40 +76,18 @@ export async function countContextTokens({
   signal.throwIfAborted();
   let cache = cachesByTokenizer.get(tokenizer);
   if (!cache) {
-    cache = { counts: new Map(), length: 0 };
+    cache = new LeastRecentlyUsedCounts();
     cachesByTokenizer.set(tokenizer, cache);
   }
-  const { counts } = cache;
-  // The model worker also does the counting, so count only while it is idle.
-  // Let sends register first, and keep showing estimates through the reply.
-  if (!counts.has(text)) await new Promise(resolve => setTimeout(resolve, 0));
-  await waitForInference(signal);
-  signal.throwIfAborted();
+  if (!cache.has(text)) await letNewSendsReserveInference();
+  await waitUntilInferenceIdle(signal);
 
-  const shared = counts.get(text);
-  const count = shared ?? tokenizer(text);
-  if (shared) {
-    counts.delete(text);
-    counts.set(text, shared);
-  } else if (text.length <= MAX_CACHED_TEXT_LENGTH) {
-    // Map order is least-recently used first. Oversized messages are countable,
-    // but never displace the entire cache or leave their text there.
-    for (const oldest of counts.keys()) {
-      if (cache.length + text.length <= MAX_CACHED_TEXT_LENGTH) break;
-      counts.delete(oldest);
-      cache.length -= oldest.length;
-    }
-    counts.set(text, count);
-    cache.length += text.length;
-    void count.catch(() => {
-      if (counts.get(text) === count) {
-        counts.delete(text);
-        cache.length -= text.length;
-      }
-    });
+  let count = cache.use(text);
+  if (!count) {
+    count = tokenizer(text);
+    cache.addIfFits(text, count);
   }
   const result = await count;
-  // A send may have started while the count was in flight.
-  await waitForInference(signal);
+  await waitUntilInferenceIdle(signal);
   return result;
 }

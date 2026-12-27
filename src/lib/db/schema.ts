@@ -24,10 +24,6 @@ export const storedPartSchema: z.ZodType<TextUIPart | ReasoningUIPart> =
     z.object({ type: z.literal('reasoning'), text: z.string() }),
   ]);
 
-/**
- * A row in the message table. Older versions of the app wrote some of the rows,
- * so `role` and `parts` stay loose here and `convertToUIMessages` parses them.
- */
 export type DBMessage = {
   id: string;
   chatId: ChatId;

@@ -48,7 +48,6 @@ export function AppSidebar() {
       success: () => {
         navigate('/');
         setShowDeleteAllDialog(false);
-        // Force refresh the page to clear any cached data
         window.location.reload();
         return 'All chat history deleted successfully';
       },

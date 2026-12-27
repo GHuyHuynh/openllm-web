@@ -53,8 +53,9 @@ export function ContextSelector({ messages }: { messages: ChatMessage[] }) {
           if (signal.aborted) return;
         }
         setExact({ texts, tokenizer, counts });
-      } catch {
-        // Keep the estimate if the tokenizer is unavailable.
+      } catch (error) {
+        if (signal.aborted) return;
+        console.warn('Token count failed; still showing the estimate', error);
       }
     };
     void count();

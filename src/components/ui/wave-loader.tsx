@@ -17,19 +17,8 @@ const waveLoaderVariants = cva('flex gap-2 items-center justify-center', {
 });
 
 export interface WaveLoaderProps {
-  /**
-   * The number of bouncing dots to display.
-   * @default 5
-   */
   bars?: number;
-  /**
-   * Optional message to display alongside the bouncing dots.
-   */
   message?: string;
-  /**
-   * Position of the message relative to the spinner.
-   * @default bottom
-   */
   messagePlacement?: 'bottom' | 'left' | 'right';
 }
 

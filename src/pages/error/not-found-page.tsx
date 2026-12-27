@@ -5,7 +5,6 @@ import { ArrowLeft, Home } from 'lucide-react';
 export function NotFoundPage() {
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      {/* Back Navigation */}
       <div className="p-4">
         <Link to="/">
           <Button variant="ghost" className="gap-2">
@@ -15,7 +14,6 @@ export function NotFoundPage() {
         </Link>
       </div>
 
-      {/* Error Content - Centered */}
       <div className="flex-1 flex flex-col items-center justify-center text-center space-y-8 px-4">
         <div className="space-y-6">
           <div className="text-[10rem] sm:text-[16rem] font-bold text-muted-foreground/30 leading-none">

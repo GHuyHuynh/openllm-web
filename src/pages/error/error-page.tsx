@@ -19,7 +19,6 @@ export function ErrorPage({ error, resetError }: ErrorPageProps) {
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-2xl mx-auto px-4 py-12">
-        {/* Back Navigation */}
         <div className="mb-8">
           <Link to="/">
             <Button variant="ghost" className="gap-2">
@@ -29,7 +28,6 @@ export function ErrorPage({ error, resetError }: ErrorPageProps) {
           </Link>
         </div>
 
-        {/* Error Content */}
         <div className="flex flex-col items-center justify-center text-center space-y-6">
           <div className="relative">
             <AlertTriangle className="h-24 w-24 text-destructive/70" />
@@ -60,7 +58,6 @@ export function ErrorPage({ error, resetError }: ErrorPageProps) {
           </div>
         </div>
 
-        {/* Error Details (if available) */}
         {error && (
           <div className="mt-12 bg-card border rounded-lg p-6">
             <h2 className="text-lg font-semibold mb-3 text-destructive">
@@ -87,7 +84,6 @@ export function ErrorPage({ error, resetError }: ErrorPageProps) {
           </div>
         )}
 
-        {/* Help Section */}
         <div className="mt-8 bg-card border rounded-lg p-6">
           <h2 className="text-lg font-semibold mb-3">Need Help?</h2>
           <div className="space-y-2 text-sm text-muted-foreground">

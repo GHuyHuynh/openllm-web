@@ -6,7 +6,6 @@ export function ChatNotFoundPage() {
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-2xl mx-auto px-4 py-12">
-        {/* Back Navigation */}
         <div className="mb-8">
           <Link to="/">
             <Button variant="ghost" className="gap-2">
@@ -16,7 +15,6 @@ export function ChatNotFoundPage() {
           </Link>
         </div>
 
-        {/* Error Content */}
         <div className="flex flex-col items-center justify-center text-center space-y-6">
           <div className="relative">
             <MessageCircleX className="h-24 w-24 text-muted-foreground/50" />
@@ -49,7 +47,6 @@ export function ChatNotFoundPage() {
           </div>
         </div>
 
-        {/* Additional Help */}
         <div className="mt-12 bg-card border rounded-lg p-6">
           <h2 className="text-lg font-semibold mb-3">What happened?</h2>
           <div className="space-y-2 text-sm text-muted-foreground">

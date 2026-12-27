@@ -33,8 +33,6 @@ class ChatSession {
 
   set request(request: ChatRequest | undefined) {
     this.activeRequest?.releaseInference();
-    // Reserve before publishing the submitted text, including while saving the
-    // message or title. Stop releases this reservation, not the transport's.
     this.activeRequest = request && {
       request,
       releaseInference: reserveInference(request.controller.signal),
@@ -50,7 +48,6 @@ class ChatSession {
   }
 
   update(messages: ChatMessage[], status: ChatSnapshot['status']) {
-    // Count the sent text now, but wait for streaming to finish before counting the reply.
     const contextMessages =
       status === 'streaming'
         ? (this.snapshot?.contextMessages ?? messages)

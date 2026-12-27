@@ -6,7 +6,6 @@ export function ContactPage() {
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-2xl mx-auto px-4 py-12">
-        {/* Back Navigation */}
         <div className="mb-8">
           <Link to="/">
             <Button variant="ghost" className="gap-2">
@@ -16,7 +15,6 @@ export function ContactPage() {
           </Link>
         </div>
 
-        {/* Header */}
         <div className="mb-8">
           <h1 className="text-3xl font-bold mb-4">Contact Us</h1>
           <p className="text-muted-foreground text-lg">
@@ -25,7 +23,6 @@ export function ContactPage() {
           </p>
         </div>
 
-        {/* Contact Information */}
         <div className="space-y-6">
           <div className="bg-card border rounded-lg p-6">
             <h2 className="text-xl font-semibold mb-4">Get in Touch</h2>
@@ -61,7 +58,6 @@ export function ContactPage() {
             </div>
           </div>
 
-          {/* Common Issues */}
           <div className="bg-card border rounded-lg p-6">
             <h2 className="text-xl font-semibold mb-4">Common Issues</h2>
             <div className="space-y-4">
