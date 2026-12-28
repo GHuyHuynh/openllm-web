@@ -12,7 +12,7 @@ Every chat is listed in the sidebar, newest first and grouped by date. A user ca
 
 ## How to get to it (user POV)
 
-- Choose the sidebar toggle at the top left.
+- Choose the sidebar toggle at the top left or press Ctrl+B (Command+B on macOS).
 - Choose a chat to open it, or go to its `/chat/<id>` URL.
 - Hover a chat and choose the `...` button for `Rename` and `Delete`.
 - Choose `Delete All` at the bottom of the sidebar.
@@ -34,7 +34,7 @@ $V ab wait --fn '(() => {
 })()'
 ```
 
-- **Empty list.** Run `$V ab click '[data-testid=sidebar-toggle-button]'`. The sidebar reads `Your conversations will appear here once you start chatting!`
+- **Empty list.** Run `$V ab click '[data-testid=sidebar-toggle-button]'`. The sidebar reads `Your conversations will appear here once you start chatting!` Run `$V ab press Control+b` (Meta+B on macOS) to close it, then again to reopen it. Check the empty message is visible again.
 - **List.** With two chats, `$V ab get count 'a[href^="/chat/"]'` prints `2`, under the heading `Today`.
 - **Desktop sidebar keyboard focus.** With a saved chat, open `/` at 1280×800 with the sidebar closed. Tab reaches the visible sidebar toggle without visiting sidebar controls. Activate the toggle with Enter, then use Shift+Tab to reach `Delete All`, the saved chat's `More` button and chat link, the new-chat button, and the `OpenLLM` link. Tab back to the toggle and close the sidebar with Enter. Tab and Shift+Tab skip the closed sidebar, including its saved-chat controls, and the toggle still works. Save focus proof before opening, while open, and after closing.
 - **Open.** Run `$V ab find nth 1 'a[href^="/chat/"]' click`. The URL and messages change to the older chat. Reload; they stay.
