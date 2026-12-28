@@ -77,6 +77,7 @@ Stable handles:
 | Target | Handle |
 | --- | --- |
 | Message box, send, stop | `[data-testid=multimodal-input]`, `[data-testid=send-button]`, `[data-testid=stop-button]` |
+| Jump to latest message | `[data-testid=scroll-to-bottom-button]` |
 | Suggested prompts | `[data-testid=suggested-actions]` |
 | Messages | `[data-testid=message-user]`, `[data-testid=message-assistant]` |
 | Edit a message | `[data-testid=message-edit-button]`, `[data-testid=message-editor]`, `[data-testid=message-editor-send-button]` |
@@ -87,7 +88,7 @@ Stable handles:
 | New chat, theme | `find role button click --name New`, `find role button click --name "Toggle theme"` |
 
 - Wait for text or a selector, never a fixed time. The document title updates just after navigation, so wait on it: `$V ab wait --fn 'document.title === "About · OpenLLM"'`.
-- The sidebar starts closed but its contents stay in the accessibility tree. Open it before you click in it.
+- The desktop sidebar starts closed and its controls cannot be focused or clicked until you open it.
 - `agent-browser` has no `:has-text()`. Use `find role ... --name`.
 
 Read the [feature map](features/README.md), then the file for the feature you changed. Drive every entry point it lists.
