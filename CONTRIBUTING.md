@@ -71,7 +71,14 @@ Thank you for your interest in contributing to OpenLLM Web App! This guide will 
 
    # Preview the build
    bun run preview
+
+   # Explore the built app with Bombadil for 3 minutes (needs Chrome)
+   bun run test:ui
    ```
+
+   `test:ui` builds the app, serves it with `vite preview` on port 4391 (`BOMBADIL_PORT` changes it) and runs [Bombadil](https://github.com/antithesishq/bombadil) against it with the properties in `bombadil/specification.ts`. It exits 0 when no property fails and 2 when one does. Arguments are passed on to Bombadil, for example `bun run test:ui --time-limit 10m` or `bun run test:ui --exit-on-violation`. `bun run test:ui:quick` skips the build and stops at the first failure after at most one minute. Open the last run's trace with `bun run test:ui:inspect`.
+
+   Without WebGPU, which is the case in headless Chrome and CI, every message gets a saved Service Error reply. The specification expects that reply and its `ChatSDKError detected` console error.
 
    Every pull request also gets a Vercel preview deployment. Check the link that Vercel posts on the PR.
 

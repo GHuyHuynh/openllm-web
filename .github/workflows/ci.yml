@@ -27,3 +27,20 @@ jobs:
         run: bun run build
       - name: Lint
         run: bun run lint
+
+  bombadil:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2 # version: packageManager in package.json
+      - run: bun install --frozen-lockfile
+      - name: Explore the app with Bombadil
+        run: bun run test:ui --time-limit 5m
+      - name: Upload the trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bombadil-trace
+          path: bombadil-output/
+          if-no-files-found: ignore

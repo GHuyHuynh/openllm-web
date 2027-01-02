@@ -9,6 +9,9 @@
     "build": "bun check -b && vite build",
     "lint": "bun lint",
     "test": "bun test",
+    "test:ui": "bun run build && bun bombadil/run.ts",
+    "test:ui:quick": "bun bombadil/run.ts --time-limit 1m --exit-on-violation",
+    "test:ui:inspect": "bombadil browser inspect bombadil-output/trace.bin",
     "preview": "vite preview",
     "format": "bun fmt",
     "deploy": "vercel --prod"
@@ -50,6 +53,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@antithesishq/bombadil": "^0.9.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
