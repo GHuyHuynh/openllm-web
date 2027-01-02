@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { Link } from 'react-router';
+import { BASE_URL } from '@/constants/constants';
 import { ArrowLeft, AlertTriangle, RefreshCw, Home } from 'lucide-react';
 
 interface ErrorPageProps {
@@ -20,12 +20,12 @@ export function ErrorPage({ error, resetError }: ErrorPageProps) {
     <div className="min-h-screen bg-background">
       <div className="max-w-2xl mx-auto px-4 py-12">
         <div className="mb-8">
-          <Link to="/">
+          <a href={`${BASE_URL}/`}>
             <Button variant="ghost" className="gap-2">
               <ArrowLeft size={16} />
               Back to Home
             </Button>
-          </Link>
+          </a>
         </div>
 
         <div className="flex flex-col items-center justify-center text-center space-y-6">
@@ -48,12 +48,12 @@ export function ErrorPage({ error, resetError }: ErrorPageProps) {
                 <RefreshCw size={16} />
                 Try Again
               </Button>
-              <Link to="/">
+              <a href={`${BASE_URL}/`}>
                 <Button variant="outline" size="lg" className="gap-2">
                   <Home size={16} />
                   Go Home
                 </Button>
-              </Link>
+              </a>
             </div>
           </div>
         </div>
@@ -96,12 +96,12 @@ export function ErrorPage({ error, resetError }: ErrorPageProps) {
           <div className="mt-4 pt-4 border-t">
             <p className="text-sm text-muted-foreground">
               If the problem persists,{' '}
-              <Link
-                to="/contact"
+              <a
+                href={`${BASE_URL}/contact`}
                 className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 font-medium"
               >
                 contact us
-              </Link>
+              </a>
             </p>
           </div>
         </div>

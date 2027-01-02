@@ -1,6 +1,7 @@
 import { Toaster } from 'sonner';
 import { HomePage } from '@/pages/home/home-page';
-import { BrowserRouter, Routes, Route } from 'react-router';
+import { createBrowserRouter, Outlet, useRouteError } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
 import { ChatPage } from '@/pages/chat/chat-page';
 import { ContactPage } from '@/pages/contact/contact-page';
 import { NotFoundPage } from '@/pages/error/not-found-page';
@@ -16,11 +17,7 @@ import { WaveLoaderScreen } from '@/components/ui/wave-loader';
 import { AboutPage } from '@/pages/about/about-page';
 import { useDocumentTitle } from '@/hooks/use-document-title';
 
-interface ProvidersProps {
-  children: ReactNode;
-}
-
-function Providers({ children }: ProvidersProps) {
+function Providers({ children }: { children: ReactNode }) {
   return (
     <div className="font-inter">
       <ThemeProvider>
@@ -34,9 +31,7 @@ function Providers({ children }: ProvidersProps) {
         >
           <Suspense fallback={<WaveLoaderScreen />}>
             <UserProvider>
-              <SidebarProvider defaultOpen={false}>
-                <BrowserRouter basename={BASE_URL}>{children}</BrowserRouter>
-              </SidebarProvider>
+              <SidebarProvider defaultOpen={false}>{children}</SidebarProvider>
             </UserProvider>
           </Suspense>
         </ErrorBoundary>
@@ -45,72 +40,48 @@ function Providers({ children }: ProvidersProps) {
   );
 }
 
-function AppLayout({ children }: { children: React.ReactNode }) {
-  return (
-    <>
-      <AppSidebar />
-      <SidebarInset>{children}</SidebarInset>
-    </>
-  );
-}
-
-function AppContent() {
+function AppLayout() {
   useDocumentTitle();
 
   return (
     <>
       <Toaster position="top-center" />
-
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <AppLayout>
-              <HomePage />
-            </AppLayout>
-          }
-        />
-        <Route
-          path="/chat/:id"
-          element={
-            <AppLayout>
-              <ChatPage />
-            </AppLayout>
-          }
-        />
-        <Route
-          path="/contact"
-          element={
-            <AppLayout>
-              <ContactPage />
-            </AppLayout>
-          }
-        />
-        <Route
-          path="/about"
-          element={
-            <AppLayout>
-              <AboutPage />
-            </AppLayout>
-          }
-        />
-        <Route
-          path="*"
-          element={
-            <AppLayout>
-              <NotFoundPage />
-            </AppLayout>
-          }
-        />
-      </Routes>
+      <AppSidebar />
+      <SidebarInset>
+        <Outlet />
+      </SidebarInset>
     </>
   );
 }
 
+function RouteErrorPage() {
+  const error = useRouteError();
+  return <ErrorPage error={error instanceof Error ? error : undefined} />;
+}
+
+// A data router listens to the history as soon as it is created, so a Back
+// press while the app is still loading is not lost.
+const router = createBrowserRouter(
+  [
+    {
+      element: <AppLayout />,
+      errorElement: <RouteErrorPage />,
+      children: [
+        { path: '/', element: <HomePage /> },
+        { path: '/chat/:id', element: <ChatPage /> },
+        { path: '/contact', element: <ContactPage /> },
+        { path: '/about', element: <AboutPage /> },
+        { path: '*', element: <NotFoundPage /> },
+      ],
+    },
+  ],
+  { basename: BASE_URL || '/' }
+);
+
 function App() {
   return (
     <Providers>
-      <AppContent />
+      <RouterProvider router={router} />
     </Providers>
   );
 }
