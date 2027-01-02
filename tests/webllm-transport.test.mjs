@@ -131,7 +131,11 @@ test('a send does not wait for an earlier count, and later counts wait for it', 
     },
   };
   const signal = new AbortController().signal;
-  const earlier = countContextTokens({ tokenizer, text: 'Earlier count', signal });
+  const earlier = countContextTokens({
+    tokenizer,
+    text: 'Earlier count',
+    signal,
+  });
   await Bun.sleep(5);
   expect(tokenizer).toHaveBeenCalledTimes(1);
 
@@ -183,8 +187,16 @@ test('Context cache misses wait for starting and queued inference', async () => 
   const signal = new AbortController().signal;
   const abandoned = new AbortController();
   // A send starting in the same turn as the count must get priority.
-  const count = countContextTokens({ tokenizer: tokenize, text: 'current', signal });
-  const discarded = countContextTokens({ tokenizer: tokenize, text: 'old', signal: abandoned.signal }).catch(error => error);
+  const count = countContextTokens({
+    tokenizer: tokenize,
+    text: 'current',
+    signal,
+  });
+  const discarded = countContextTokens({
+    tokenizer: tokenize,
+    text: 'old',
+    signal: abandoned.signal,
+  }).catch(error => error);
   const active = send('active');
   try {
     await Bun.sleep(10);
@@ -228,7 +240,11 @@ test('Context waits from submit through delayed user and title writes', async ()
   const request = { controller: new AbortController(), saving: true };
   const text = 'New message';
   const signal = new AbortController().signal;
-  await countContextTokens({ tokenizer: tokenize, text: 'Previous message', signal });
+  await countContextTokens({
+    tokenizer: tokenize,
+    text: 'Previous message',
+    signal,
+  });
   tokenize.mockClear();
   session.request = request;
   session.update(
@@ -251,8 +267,13 @@ test('Context waits from submit through delayed user and title writes', async ()
 
   const count = countContextTokens({ tokenizer: tokenize, text, signal });
   let cachedCount;
-  const cached = countContextTokens({ tokenizer: tokenize, text: 'Previous message', signal })
-    .then(value => { cachedCount = value; });
+  const cached = countContextTokens({
+    tokenizer: tokenize,
+    text: 'Previous message',
+    signal,
+  }).then(value => {
+    cachedCount = value;
+  });
   try {
     await Bun.sleep(10);
     expect(tokenize).not.toHaveBeenCalled();

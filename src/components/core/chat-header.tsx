@@ -53,7 +53,9 @@ function PureChatHeader({ isReadonly, contextMessages }: ChatHeaderProps) {
               }}
             >
               <PlusIcon />
-              <span className={cn('md:sr-only', hasContext && 'max-sm:sr-only')}>
+              <span
+                className={cn('md:sr-only', hasContext && 'max-sm:sr-only')}
+              >
                 New
               </span>
             </Button>
@@ -66,12 +68,12 @@ function PureChatHeader({ isReadonly, contextMessages }: ChatHeaderProps) {
         <div className="order-1 flex items-center gap-1 sm:gap-2 md:order-2">
           <ModelSelector
             className={
-              hasContext ? 'max-sm:gap-1.5 max-sm:px-2 max-sm:text-xs' : undefined
+              hasContext
+                ? 'max-sm:gap-1.5 max-sm:px-2 max-sm:text-xs'
+                : undefined
             }
           />
-          {hasContext && (
-            <ContextSelector messages={contextMessages} />
-          )}
+          {hasContext && <ContextSelector messages={contextMessages} />}
         </div>
       )}
 

@@ -18,7 +18,10 @@ const sessions = new Map<ChatId, ChatSession>();
 
 class ChatSession {
   snapshot?: ChatSnapshot;
-  private activeRequest?: { request: ChatRequest; releaseInference: () => void };
+  private activeRequest?: {
+    request: ChatRequest;
+    releaseInference: () => void;
+  };
   private listeners = new Set<() => void>();
 
   private readonly id: ChatId;

@@ -27,6 +27,8 @@ jobs:
         run: bun run build
       - name: Lint
         run: bun run lint
+      - name: Format
+        run: bun fmt --check src tests bombadil vite.config.ts
 
   bombadil:
     runs-on: ubuntu-latest
