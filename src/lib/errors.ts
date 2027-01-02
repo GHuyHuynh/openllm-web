@@ -4,7 +4,8 @@ export type ErrorType =
   | 'forbidden'
   | 'not_found'
   | 'rate_limit'
-  | 'offline';
+  | 'offline'
+  | 'unavailable';
 
 export type Surface =
   | 'chat'
@@ -126,6 +127,9 @@ export function getErrorMessage({
     case 'bad_request:model':
       return 'Your browser does not support WebGPU, which is needed to run the model on your device. Try a recent version of Chrome, Edge, or Safari.';
 
+    case 'unavailable:model':
+      return "Your device's GPU ran out of memory or was reset while running the model. Close other tabs or apps that use the GPU, then try again.";
+
     case 'not_found:model':
       return 'The AI model you are trying to use does not exist. Please try selecting a different model.';
     case 'not_found:api':
@@ -149,6 +153,7 @@ function getStatusCodeByType(type: ErrorType): number {
     case 'rate_limit':
       return 429;
     case 'offline':
+    case 'unavailable':
       return 503;
     default: {
       const _exhaustive: never = type;

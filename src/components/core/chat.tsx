@@ -19,7 +19,11 @@ import { useUserId } from '@/hooks/use-user-id';
 import { getChatSession, type ChatSnapshot } from '@/hooks/use-chat-session';
 import { replaceChatUrl } from '@/lib/chat-url';
 import { WebLLMChatTransport } from '@/ai-module/webllm-transport';
-import { onEngineProgress } from '@/ai-module/webllm-engine';
+import {
+  deviceLostError,
+  isDeviceLost,
+  onEngineProgress,
+} from '@/ai-module/webllm-engine';
 import {
   saveMessages,
   saveUserMessage,
@@ -172,7 +176,9 @@ export function Chat({
             accumulatedContent += value.delta;
             showReply();
           } else if (value.type === 'error' && !accumulatedContent) {
-            throw new Error(value.errorText);
+            throw isDeviceLost(value.errorText)
+              ? deviceLostError()
+              : new Error(value.errorText);
           }
         }
 

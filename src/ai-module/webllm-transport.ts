@@ -1,10 +1,17 @@
 import type { UIMessage, UIMessageChunk, ChatTransport } from 'ai';
 import type {
+  ChatCompletionChunk,
   ChatCompletionMessageParam,
   WebWorkerMLCEngine,
 } from '@mlc-ai/web-llm';
 import { ChatSDKError } from '@/lib/errors';
-import { getEngine, hasWebGPU } from './webllm-engine';
+import {
+  deviceLostError,
+  discardEngines,
+  getEngine,
+  hasWebGPU,
+  isDeviceLost,
+} from './webllm-engine';
 import { reserveInference } from './webllm-inference-priority';
 
 type StreamingCallbacks = {
@@ -79,14 +86,21 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
       });
     }
 
-    const engine = await getEngine(this.model);
-    signal?.throwIfAborted();
-
-    const chunks = await engine.chat.completions.create({
-      messages: options.messages.map(toCompletionMessage),
-      stream: true,
-      ...options.body,
-    });
+    let engine: WebWorkerMLCEngine;
+    let chunks: AsyncIterable<ChatCompletionChunk>;
+    try {
+      engine = await getEngine(this.model);
+      signal?.throwIfAborted();
+      chunks = await engine.chat.completions.create({
+        messages: options.messages.map(toCompletionMessage),
+        stream: true,
+        ...options.body,
+      });
+    } catch (error) {
+      if (!isDeviceLost(error)) throw error;
+      discardEngines();
+      throw deviceLostError();
+    }
     const iterator = chunks[Symbol.asyncIterator]();
     let cancellationCleanup: Promise<void> | undefined;
     function cancelRequest() {
@@ -148,6 +162,7 @@ export class WebLLMChatTransport implements ChatTransport<UIMessage> {
             controller.enqueue({ type: 'text-end', id });
           }
         } catch (error) {
+          if (isDeviceLost(error)) discardEngines();
           if (!cancellationCleanup) {
             controller.enqueue({
               type: 'error',
