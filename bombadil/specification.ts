@@ -193,7 +193,12 @@ const waitForPageToSettle = actions(() =>
   pageUnsettled() ? ['Wait' as const] : []
 );
 
+const waitForReply = actions(() =>
+  replyStreaming.current ? ['Wait' as const] : []
+);
+
 export const openllmActions = weighted([
   [1, waitForPageToSettle],
-  [1, exploration.when(() => !pageUnsettled())],
+  [1000, waitForReply.when(() => !pageUnsettled())],
+  [10, exploration.when(() => !pageUnsettled())],
 ]);
